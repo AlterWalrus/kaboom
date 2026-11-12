@@ -1,0 +1,51 @@
+services:
+  db:
+    image: mysql:8
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-kanban}
+      MYSQL_USER: ${MYSQL_USER:-kanban}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-kanban}
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    image: migrate/migrate:v4.17.1
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./migrations:/migrations
+    command:
+      - "-path=/migrations"
+      - "-database=mysql://${MYSQL_USER:-kanban}:${MYSQL_PASSWORD:-kanban}@tcp(db:3306)/${MYSQL_DATABASE:-kanban}"
+      - "up"
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      APP_PORT: ${APP_PORT:-8080}
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${MYSQL_DATABASE:-kanban}
+      DB_USER: ${MYSQL_USER:-kanban}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-kanban}
+    ports:
+      - "${APP_PORT:-8080}:8080"
+
+volumes:
+  db-data:

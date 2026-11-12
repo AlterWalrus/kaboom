@@ -1,0 +1,3 @@
+-- Initial schema.
+--
+-- TODO: create the boards, columns, cards, card_movements and users tables.

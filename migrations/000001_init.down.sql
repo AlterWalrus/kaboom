@@ -1,0 +1,3 @@
+-- Revert the initial schema.
+--
+-- TODO: drop the tables created by 000001_init.up.sql.

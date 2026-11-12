@@ -1,0 +1,25 @@
+# Binaries
+/bin/
+/api
+*.exe
+
+# Test / coverage output
+*.test
+*.out
+coverage.*
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Dependencies
+/vendor/
+
+# Editors
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store

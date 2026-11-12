@@ -1,0 +1,8 @@
+.git
+.gitignore
+README.md
+AGENTS.md
+Dockerfile
+docker-compose.yml
+bin
+tmp

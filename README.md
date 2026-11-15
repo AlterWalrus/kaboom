@@ -24,6 +24,7 @@ internal/interfaces/http/# router, handlers, DTOs
 migrations/schema.sql    # development schema (drops and rebuilds everything)
 migrations/archive/      # parked golang-migrate files
 scripts/db-reset.sh      # re-applies the schema
+docs/api.md              # REST contract (what the frontend sends and receives)
 frontend/                # client application
 ```
 

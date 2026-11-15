@@ -104,6 +104,8 @@ kanban-dashboard/
 │   └── interfaces/http/            # ENTRYPOINT (REST API)
 │       ├── handlers/
 │       └── router.go
+├── docs/
+│   └── api.md                      # REST contract (source of truth for the frontend)
 ├── migrations/
 │   ├── schema.sql                  # Development schema (destructive rebuild)
 │   └── archive/                    # Parked golang-migrate files
@@ -135,27 +137,45 @@ kanban-dashboard/
 
 ## 6. REST API Specification
 
+The full contract (request/response JSON, status codes, error catalogue and
+metrics shape) lives in `docs/api.md`. That file is the source of truth for the
+frontend; this list is only the map.
+
 ```http
-GET    /boards                 # List all boards
-POST   /boards                 # Create a new board
-GET    /boards/{id}            # Retrieve board with its stages and tasks
-PUT    /boards/{id}            # Update board details
-DELETE /boards/{id}            # Soft delete a board
+POST   /auth/register               # {user_name,email,password} -> {token,user}
+POST   /auth/login                  # {email,password} -> {token,user}
+GET    /auth/me                     # current user
+GET    /users                       # for assignment (never exposes password_hash)
+GET    /priorities                  # priority catalogue
 
-POST   /boards/{id}/stages     # Create a stage (includes wip_limit)
-PUT    /stages/{id}            # Update stage details or wip_limit
-DELETE /stages/{id}            # Delete a stage (409 if it has tasks or movements)
+GET    /boards                      # summaries, newest first
+POST   /boards                      # empty board, no default stages
+GET    /boards/{id}                 # board + stages + tasks + labels (flat)
+PUT    /boards/{id}                 # partial update
+DELETE /boards/{id}                 # soft delete
 
-POST   /stages/{id}/tasks      # Create a task inside a stage
-PUT    /tasks/{id}             # Update task details
-POST   /tasks/{id}/move        # Move task to target stage (validates WIP; returns 409 Conflict if exceeded)
-DELETE /tasks/{id}             # Soft delete a task
+POST   /boards/{id}/stages          # appends at MAX(position)+1
+PUT    /boards/{id}/stages/order    # {stage_ids:[...]} batch reorder
+PUT    /stages/{id}                 # 409 if lowering wip_limit below task count
+DELETE /stages/{id}                 # 409 if tasks or movements reference it
 
-GET    /boards/{id}/metrics    # Retrieve dashboard metrics (WIP status, cycle time, completion, task counts)
+POST   /boards/{id}/labels
+PUT    /labels/{id}
+DELETE /labels/{id}
+
+POST   /stages/{id}/tasks           # 409 if the stage reached its WIP limit
+GET    /tasks/{id}
+PUT    /tasks/{id}                  # partial; stage changes rejected (use move)
+POST   /tasks/{id}/move             # {stage_id, position?} -> 409 if WIP exceeded
+PUT    /tasks/{id}/labels           # {label_ids:[...]} replace-all
+DELETE /tasks/{id}                  # soft delete
+
+GET    /boards/{id}/metrics         # WIP status, cycle time, completion, counts
 ```
 
-Priorities, labels and the activity feed still need their endpoints defined
-(`GET /priorities`, board scoped label CRUD, `GET /boards/{id}/activity`).
+Rules the contract pins down: positions are dense (`0..n-1`), `PUT` is partial,
+soft-deleted rows are invisible everywhere, and there is no `403` (all users share
+every board). The activity feed has a table but no endpoint in v1.
 
 ---
 

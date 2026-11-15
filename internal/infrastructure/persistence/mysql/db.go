@@ -24,6 +24,9 @@ func Connect(ctx context.Context, cfg config.DBConfig) (*sql.DB, error) {
 	dsn.DBName = cfg.Name
 	dsn.ParseTime = true
 	dsn.Loc = time.UTC
+	// ClientFoundRows reports matched rows instead of changed ones, so an update
+	// that stores identical values still proves the row exists.
+	dsn.ClientFoundRows = true
 
 	db, err := sql.Open("mysql", dsn.FormatDSN())
 	if err != nil {

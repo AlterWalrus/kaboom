@@ -7,4 +7,43 @@ import "context"
 type Repository interface {
 	// List returns every live board as a summary, newest first.
 	List(ctx context.Context) ([]BoardSummary, error)
+
+	// FindBoardDetail returns the board screen payload: the board, its stages,
+	// its live tasks and its labels, read as one consistent snapshot.
+	FindBoardDetail(ctx context.Context, boardID int64) (BoardDetail, error)
+
+	// CreateBoard stores a new board and returns it with database defaults
+	// (timestamps) applied.
+	CreateBoard(ctx context.Context, board Board) (Board, error)
+
+	// UpdateBoard writes only the fields that were provided; nil means "leave it
+	// alone". A missing or soft-deleted board reports ErrBoardNotFound.
+	UpdateBoard(ctx context.Context, boardID int64, name, description *string) error
+
+	// DeleteBoard soft deletes a board: it disappears from every read while its
+	// rows stay for history.
+	DeleteBoard(ctx context.Context, boardID int64) error
+
+	// BoardExists reports whether a live board exists.
+	BoardExists(ctx context.Context, boardID int64) (bool, error)
+
+	// ListStages returns the board's stages in workflow order.
+	ListStages(ctx context.Context, boardID int64) ([]StageView, error)
+
+	// FindStage returns one stage with its live task count.
+	FindStage(ctx context.Context, stageID int64) (StageView, error)
+
+	// CreateStage appends a stage at the end of the workflow.
+	CreateStage(ctx context.Context, stage Stage) (StageView, error)
+
+	// UpdateStage persists the stage name and WIP limit. Position is not
+	// touched: ordering goes through ReorderStages.
+	UpdateStage(ctx context.Context, stage Stage) (StageView, error)
+
+	// DeleteStage removes a stage and keeps the remaining positions dense.
+	DeleteStage(ctx context.Context, stageID int64) error
+
+	// ReorderStages rewrites positions to match the given order and returns the
+	// stages in their new order.
+	ReorderStages(ctx context.Context, boardID int64, stageIDs []int64) ([]StageView, error)
 }

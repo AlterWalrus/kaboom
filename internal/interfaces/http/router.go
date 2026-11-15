@@ -14,6 +14,7 @@ import (
 type Dependencies struct {
 	DB     *sql.DB
 	Boards *handlers.Boards
+	Stages *handlers.Stages
 }
 
 // NewRouter builds the HTTP router and wires it to the handlers.
@@ -24,7 +25,17 @@ func NewRouter(deps Dependencies) http.Handler {
 
 	mux.HandleFunc("GET /health", health.Liveness)
 	mux.HandleFunc("GET /health/db", health.Readiness)
+
 	mux.HandleFunc("GET /boards", deps.Boards.List)
+	mux.HandleFunc("POST /boards", deps.Boards.Create)
+	mux.HandleFunc("GET /boards/{id}", deps.Boards.Get)
+	mux.HandleFunc("PUT /boards/{id}", deps.Boards.Update)
+	mux.HandleFunc("DELETE /boards/{id}", deps.Boards.Delete)
+
+	mux.HandleFunc("POST /boards/{id}/stages", deps.Stages.Create)
+	mux.HandleFunc("PUT /boards/{id}/stages/order", deps.Stages.Reorder)
+	mux.HandleFunc("PUT /stages/{id}", deps.Stages.Update)
+	mux.HandleFunc("DELETE /stages/{id}", deps.Stages.Delete)
 
 	return logRequests(jsonErrors(mux))
 }
@@ -37,7 +48,9 @@ func jsonErrors(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		handler, pattern := mux.Handler(r)
 		if pattern != "" {
-			handler.ServeHTTP(w, r)
+			// Dispatch through the mux, not through handler: only ServeHTTP
+			// binds the {id} wildcards that PathValue reads.
+			mux.ServeHTTP(w, r)
 			return
 		}
 

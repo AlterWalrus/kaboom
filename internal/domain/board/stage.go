@@ -1,5 +1,31 @@
 package board
 
-// TODO: Stage entity (stage_name, position, wip_limit).
-//
-// TODO: WipLimit value object.
+import "time"
+
+// WipLimit is the maximum number of live tasks a stage may hold. Zero means
+// unlimited: there is no way to express "no tasks allowed".
+type WipLimit int
+
+// WouldExclude reports whether the limit is too low for the tasks already in
+// the stage, which is what makes lowering it a conflict instead of an update.
+func (l WipLimit) WouldExclude(tasks int) bool {
+	return l > 0 && int(l) < tasks
+}
+
+// Stage is a workflow column of a board. Position is dense (0..n-1) and unique
+// per board; it is what defines the workflow order.
+type Stage struct {
+	ID        int64
+	BoardID   int64
+	Name      string
+	Position  int
+	WipLimit  WipLimit
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// StageView is a stage plus the live task counter the API exposes.
+type StageView struct {
+	Stage
+	TaskCount int
+}

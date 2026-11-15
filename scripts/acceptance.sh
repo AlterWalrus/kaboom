@@ -15,7 +15,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 BASE_URL=${BASE_URL:-http://localhost:8080}
-SECTIONS=${SECTIONS:-boards routing layering}
+SECTIONS=${SECTIONS:-boards boardwrite stages routing layering}
 
 TMP=$(mktemp)
 trap 'rm -f "$TMP"' EXIT INT TERM
@@ -49,9 +49,10 @@ call() {
 j() { printf '%s' "$body" | jq -r "$1"; }
 
 # sql runs a statement batch inside the db container, as the application user.
+# -N -B keep reads as raw tab separated rows so they can be compared directly.
 sql() {
     docker compose exec -T db sh -c \
-        'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql -u"$MYSQL_USER" "$MYSQL_DATABASE"'
+        'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql -N -B -u"$MYSQL_USER" "$MYSQL_DATABASE"'
 }
 
 wait_for_api() {
@@ -117,6 +118,274 @@ section_boards() {
     check 'responses are JSON' 'application/json; charset=utf-8' \
         "$(curl -s -o /dev/null -D - "$BASE_URL/boards" \
             | tr -d '\r' | awk -F': ' 'tolower($1) == "content-type" { print $2 }')"
+}
+
+# ---------------------------------------------------------------------------
+# board write: POST /boards and the single-board endpoints
+# ---------------------------------------------------------------------------
+
+section_boardwrite() {
+    printf '\n== board write ==\n'
+
+    call POST /boards '{"board_name":"Sprint 1","description":"Tablero del sprint"}'
+    check 'POST /boards -> 201' 201 "$code"
+    check 'the created board echoes its name' 'Sprint 1' "$(j '.board_name')"
+    check 'the created board echoes its description' 'Tablero del sprint' "$(j '.description')"
+    check 'a new board has no stages' 0 "$(j '.stages | length')"
+    check 'a new board has no tasks' 0 "$(j '.tasks | length')"
+    check 'a new board has no labels' 0 "$(j '.labels | length')"
+    check 'empty collections are arrays, not null' 'array,array,array' \
+        "$(j '[(.stages|type),(.tasks|type),(.labels|type)] | join(",")')"
+    check 'board detail exposes exactly the documented keys' \
+        'board_name,created_at,description,id,labels,stages,tasks,updated_at' \
+        "$(j 'keys | join(",")')"
+    board_id=$(j '.id')
+
+    call POST /boards '{"board_name":"Solo nombre"}'
+    check 'a board without description gets an empty one' '' "$(j '.description')"
+    solo=$(j '.id')
+
+    call POST /boards '{"board_name":"   "}'
+    check 'a blank board_name is rejected' 400 "$code"
+    check 'the blank name reports its field' board_name "$(j '.error.details.field')"
+    check 'the blank name reports required' required "$(j '.error.details.reason')"
+
+    long=$(printf '%0161d' 0 | tr '0' 'a')
+    call POST /boards "{\"board_name\":\"$long\"}"
+    check 'a 161 character board_name is rejected' too_long "$(j '.error.details.reason')"
+
+    long=$(printf '%02001d' 0 | tr '0' 'a')
+    call POST /boards "{\"board_name\":\"x\",\"description\":\"$long\"}"
+    check 'a 2001 character description is rejected' too_long "$(j '.error.details.reason')"
+
+    call POST /boards 'not json'
+    check 'a malformed body is a validation error' invalid_json "$(j '.error.details.reason')"
+
+    call GET "/boards/$board_id"
+    check 'GET /boards/{id} -> 200' 200 "$code"
+    check 'GET returns the board' 'Sprint 1' "$(j '.board_name')"
+
+    call POST "/boards/$board_id/stages" '{"stage_name":"Backlog"}'
+    stage_backlog=$(j '.id')
+    call POST "/boards/$board_id/stages" '{"stage_name":"Hecho"}'
+    stage_done=$(j '.id')
+
+    call GET "/boards/$board_id"
+    check 'board detail lists its stages by position' 'Backlog,Hecho' \
+        "$(j '[.stages[].stage_name] | join(",")')"
+    check 'board detail exposes stage positions' '0,1' \
+        "$(j '[.stages[].position] | join(",")')"
+
+    # Labels and tasks have no endpoints yet, so this payload is proved with rows
+    # seeded directly.
+    printf "INSERT INTO label (id, board_id, name, color) VALUES (900,$board_id,'zeta','#e03131'),(901,$board_id,'alfa','#4dabf7');" | sql
+    printf "INSERT INTO \`user\` (id, user_name, email, password_hash) VALUES (900,'ana','ana@example.com','x');" | sql
+    printf "INSERT INTO task (id, board_id, stage_id, title, description, priority_id, assignee_id, position) VALUES (900,$board_id,$stage_backlog,'Primera','',2,NULL,0),(901,$board_id,$stage_backlog,'Segunda','',3,900,1),(902,$board_id,$stage_done,'Tercera','',2,NULL,0);" | sql
+    printf "INSERT INTO task_label (task_id, label_id) VALUES (900,901),(900,900);" | sql
+
+    call GET "/boards/$board_id"
+    check 'board detail orders tasks by stage then position' 'Primera,Segunda,Tercera' \
+        "$(j '[.tasks[].title] | join(",")')"
+    check 'board detail expands the priority' 'Media' "$(j '.tasks[0].priority.priority_name')"
+    check 'a priority exposes exactly the documented keys' 'color,id,level,priority_name' \
+        "$(j '.tasks[0].priority | keys | join(",")')"
+    check 'an unassigned task has a null assignee' null "$(j '.tasks[0].assignee')"
+    check 'an assigned task is expanded to id and name' '900,ana' \
+        "$(j '.tasks[1].assignee | "\(.id),\(.user_name)"')"
+    check 'task labels are expanded and ordered by name' 'alfa,zeta' \
+        "$(j '[.tasks[0].labels[].name] | join(",")')"
+    check 'a task exposes exactly the documented keys' \
+        'assignee,board_id,created_at,description,id,labels,position,priority,stage_id,title,updated_at' \
+        "$(j '.tasks[0] | keys | join(",")')"
+    check 'board labels are listed once, ordered by name' 'alfa,zeta' \
+        "$(j '[.labels[].name] | join(",")')"
+    check 'stage task_count matches the live tasks' '2,1' \
+        "$(j '[.stages[].task_count] | join(",")')"
+
+    printf "UPDATE task SET deleted_at = NOW(6) WHERE id = 900;" | sql
+    call GET "/boards/$board_id"
+    check 'a soft-deleted task leaves the board detail' 'Segunda,Tercera' \
+        "$(j '[.tasks[].title] | join(",")')"
+    check 'its stage task_count drops too' '1,1' \
+        "$(j '[.stages[].task_count] | join(",")')"
+
+    call PUT "/boards/$board_id" '{"board_name":"Sprint 2"}'
+    check 'PUT /boards/{id} -> 200' 200 "$code"
+    check 'a partial update renames the board' 'Sprint 2' "$(j '.board_name')"
+    check 'a partial update keeps the description' 'Tablero del sprint' "$(j '.description')"
+    check 'the update returns the remaining tasks' 2 "$(j '.tasks | length')"
+    check 'the update returns the stages' 2 "$(j '.stages | length')"
+
+    call PUT "/boards/$board_id" '{"description":"Nueva"}'
+    check 'a description-only update keeps the name' 'Sprint 2' "$(j '.board_name')"
+    check 'a description-only update stores the description' 'Nueva' "$(j '.description')"
+
+    call PUT "/boards/$board_id" '{}'
+    check 'an empty update answers 200' 200 "$code"
+    check 'an empty update changes nothing' 'Sprint 2' "$(j '.board_name')"
+
+    call PUT "/boards/$board_id" '{"board_name":"  "}'
+    check 'an empty rename is rejected' 400 "$code"
+    check 'the empty rename reports required' required "$(j '.error.details.reason')"
+
+    call PUT /boards/999 '{"description":"x"}'
+    check 'PUT of an unknown board answers 404' board_not_found "$(j '.error.code')"
+
+    call GET /boards/999
+    check 'GET of an unknown board answers 404' board_not_found "$(j '.error.code')"
+    check 'the 404 echoes the board id' 999 "$(j '.error.details.board_id')"
+
+    call GET /boards/abc
+    check 'a non numeric board id answers 404' not_found "$(j '.error.code')"
+
+    call GET /boards
+    listed=$(j 'length')
+    call DELETE "/boards/$solo"
+    check 'DELETE /boards/{id} -> 204' 204 "$code"
+    check 'DELETE has no body' '' "$body"
+    check 'the board row is only soft deleted' 1 \
+        "$(printf "SELECT COUNT(*) FROM board WHERE id = %s AND deleted_at IS NOT NULL;" "$solo" | sql)"
+    call GET "/boards/$solo"
+    check 'a deleted board is not readable' board_not_found "$(j '.error.code')"
+    call DELETE "/boards/$solo"
+    check 'deleting twice answers 404' board_not_found "$(j '.error.code')"
+    call GET /boards
+    check 'a deleted board leaves the list' "$((listed - 1))" "$(j 'length')"
+    call POST "/boards/$solo/stages" '{"stage_name":"x"}'
+    check 'a deleted board cannot receive stages' board_not_found "$(j '.error.code')"
+
+    call DELETE "/boards/$board_id"
+    check 'a board with stages and tasks can be deleted' 204 "$code"
+    call PUT "/stages/$stage_backlog" '{"stage_name":"x"}'
+    check 'stages of a deleted board are unreachable' stage_not_found "$(j '.error.code')"
+    call GET "/boards/$board_id"
+    check 'the deleted board detail is gone' board_not_found "$(j '.error.code')"
+}
+
+# ---------------------------------------------------------------------------
+# stages
+# ---------------------------------------------------------------------------
+
+# Position of every stage of a board, in order, as a comma separated string.
+positions() {
+    printf 'SELECT GROUP_CONCAT(position ORDER BY position) FROM stage WHERE board_id = %s;' "$1" | sql
+}
+
+section_stages() {
+    printf '\n== stages ==\n'
+
+    # Boards can be created over HTTP now, so this section builds its own.
+    call POST /boards '{"board_name":"Stages"}'
+    stage_board=$(j '.id')
+
+    call POST /boards/$stage_board/stages '{"stage_name":"Backlog"}'
+    check 'POST /boards/{id}/stages -> 201' 201 "$code"
+    check 'the first stage is appended at position 0' 0 "$(j '.position')"
+    check 'a new stage defaults to unlimited WIP' 0 "$(j '.wip_limit')"
+    check 'a new stage counts no tasks' 0 "$(j '.task_count')"
+    check 'a stage exposes exactly the documented keys' \
+        'board_id,id,position,stage_name,task_count,wip_limit' "$(j 'keys | join(",")')"
+    stage_a=$(j '.id')
+
+    call POST /boards/$stage_board/stages '{"stage_name":"En Progreso","wip_limit":2}'
+    check 'the second stage is appended at position 1' 1 "$(j '.position')"
+    check 'wip_limit is stored as sent' 2 "$(j '.wip_limit')"
+    stage_b=$(j '.id')
+
+    call POST /boards/$stage_board/stages '{"stage_name":"Listo"}'
+    check 'the third stage is appended at position 2' 2 "$(j '.position')"
+    stage_c=$(j '.id')
+
+    call POST /boards/$stage_board/stages '{"stage_name":"   "}'
+    check 'a blank stage_name is rejected' 400 "$code"
+    check 'the blank name reports its field' stage_name "$(j '.error.details.field')"
+    check 'the blank name reports required' required "$(j '.error.details.reason')"
+
+    long=$(printf '%0101d' 0 | tr '0' 'a')
+    call POST /boards/$stage_board/stages "{\"stage_name\":\"$long\"}"
+    check 'a 101 character stage_name is rejected' too_long "$(j '.error.details.reason')"
+
+    call POST /boards/999/stages '{"stage_name":"x"}'
+    check 'an unknown board answers 404' board_not_found "$(j '.error.code')"
+
+    call POST /boards/abc/stages '{"stage_name":"x"}'
+    check 'a non numeric board id answers 404' not_found "$(j '.error.code')"
+
+    # Three live tasks in En Progreso, seeded directly: the task endpoints do
+    # not exist yet.
+    printf "INSERT INTO task (board_id, stage_id, title, description) VALUES ($stage_board,%s,'W1',''),($stage_board,%s,'W2',''),($stage_board,%s,'W3','');" \
+        "$stage_b" "$stage_b" "$stage_b" | sql
+
+    call PUT "/stages/$stage_b" '{"wip_limit":2}'
+    check 'lowering WIP below the task count is a conflict' 409 "$code"
+    check 'the conflict uses wip_limit_exceeded' wip_limit_exceeded "$(j '.error.code')"
+    check 'the conflict reports the requested limit' 2 "$(j '.error.details.limit')"
+    check 'the conflict reports the current count' 3 "$(j '.error.details.current')"
+
+    call PUT "/stages/$stage_b" '{"wip_limit":3}'
+    check 'lowering WIP to exactly the task count is allowed' 200 "$code"
+    check 'the update returns the live task count' 3 "$(j '.task_count')"
+
+    call PUT "/stages/$stage_b" '{"wip_limit":0}'
+    check 'WIP can always be lifted to unlimited' 0 "$(j '.wip_limit')"
+
+    call PUT "/stages/$stage_b" '{"stage_name":"En curso"}'
+    check 'a partial update changes the name' 'En curso' "$(j '.stage_name')"
+    check 'a partial update keeps the position' 1 "$(j '.position')"
+    check 'a partial update keeps the WIP limit' 0 "$(j '.wip_limit')"
+
+    call PUT "/stages/$stage_b" '{"wip_limit":-1}'
+    check 'a negative wip_limit is rejected' 400 "$code"
+
+    call PUT /stages/999 '{"stage_name":"x"}'
+    check 'an unknown stage answers 404' stage_not_found "$(j '.error.code')"
+
+    call DELETE "/stages/$stage_c"
+    check 'DELETE of an empty stage answers 204' 204 "$code"
+    check 'the remaining positions stay dense' '0,1' "$(positions "$stage_board")"
+
+    call DELETE "/stages/$stage_b"
+    check 'DELETE of a stage with tasks is a conflict' 409 "$code"
+    check 'the conflict reports the task count' 3 "$(j '.error.details.tasks')"
+
+    printf "INSERT INTO task (board_id, stage_id, title, description) VALUES ($stage_board,%s,'A1','');" "$stage_a" | sql
+    printf "INSERT INTO task_movement (task_id, to_stage_id) SELECT id, %s FROM task WHERE title = 'A1';" "$stage_a" | sql
+
+    call DELETE "/stages/$stage_a"
+    check 'movement history blocks deletion too' 1 "$(j '.error.details.movements')"
+
+    call DELETE /stages/999
+    check 'DELETE of an unknown stage answers 404' stage_not_found "$(j '.error.code')"
+
+    call POST /boards/$stage_board/stages '{"stage_name":"Pruebas"}'
+    check 'a stage created after a delete takes the last position' 2 "$(j '.position')"
+    stage_d=$(j '.id')
+
+    call PUT /boards/$stage_board/stages/order "{\"stage_ids\":[$stage_d,$stage_a,$stage_b]}"
+    check 'reorder answers 200' 200 "$code"
+    check 'reorder returns the stages in the new order' "$stage_d,$stage_a,$stage_b" \
+        "$(j '[.stages[].id] | join(",")')"
+    check 'reorder renumbers from zero' '0,1,2' "$(j '[.stages[].position] | join(",")')"
+    check 'the database agrees with the new order' '0,1,2' "$(positions "$stage_board")"
+
+    call PUT /boards/$stage_board/stages/order "{\"stage_ids\":[$stage_d,$stage_a]}"
+    check 'a short stage_ids list is rejected' stage_order_invalid "$(j '.error.code')"
+    check 'a short list reports count_mismatch' count_mismatch "$(j '.error.details.reason')"
+
+    call PUT /boards/$stage_board/stages/order "{\"stage_ids\":[$stage_d,$stage_a,$stage_a]}"
+    check 'a duplicated id is rejected' duplicate_id "$(j '.error.details.reason')"
+
+    call PUT /boards/$stage_board/stages/order "{\"stage_ids\":[$stage_d,$stage_a,999]}"
+    check 'an unknown id is rejected' missing_id "$(j '.error.details.reason')"
+
+    call PUT /boards/$stage_board/stages/order '{}'
+    check 'reorder without stage_ids is rejected' required "$(j '.error.details.reason')"
+
+    call PUT /boards/$stage_board/stages/order '{"stage_ids":[]}'
+    check 'an empty order is rejected' count_mismatch "$(j '.error.details.reason')"
+
+    call PUT /boards/999/stages/order '{"stage_ids":[]}'
+    check 'reorder on an unknown board answers 404' board_not_found "$(j '.error.code')"
 }
 
 # ---------------------------------------------------------------------------

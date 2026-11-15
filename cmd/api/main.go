@@ -42,13 +42,28 @@ func run() error {
 
 	// Composition root: implementations are chosen here, never inside the
 	// inner layers.
-	boards := handlers.NewBoards(application.NewListBoards(mysql.NewBoardRepository(db)))
+	boardRepository := mysql.NewBoardRepository(db)
+
+	boards := handlers.NewBoards(
+		application.NewListBoards(boardRepository),
+		application.NewGetBoard(boardRepository),
+		application.NewCreateBoard(boardRepository),
+		application.NewUpdateBoard(boardRepository),
+		application.NewDeleteBoard(boardRepository),
+	)
+	stages := handlers.NewStages(
+		application.NewCreateStage(boardRepository),
+		application.NewUpdateStage(boardRepository),
+		application.NewDeleteStage(boardRepository),
+		application.NewReorderStages(boardRepository),
+	)
 
 	srv := &http.Server{
 		Addr: ":" + cfg.AppPort,
 		Handler: apihttp.NewRouter(apihttp.Dependencies{
 			DB:     db,
 			Boards: boards,
+			Stages: stages,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

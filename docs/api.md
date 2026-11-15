@@ -29,6 +29,10 @@ business rule that v1 implements.
 | Delete style | Boards and tasks are **soft deleted** and vanish from every read. Stages and labels are hard deleted under the rules in §8 |
 | Server-owned fields | `id`, `board_id`, `created_at`, `updated_at`, `task_count`, `stage_count`, and computed `position` values. Clients never send them |
 
+`null` is only meaningful for a nullable field (`assignee`). Sending `null` for
+one that cannot be null (`board_name`, `description`, `stage_name`, …) is treated
+as if the field were absent, so it never clears anything.
+
 ### Status codes used
 
 | Code | Meaning |
@@ -699,15 +703,24 @@ Auth: yes. Everything the dashboard needs in one response.
   (rank 0, so the formula is overridden); a board with no stages has no tasks
   and reports `average_percentage: null`, `tasks: []`.
 
-**`cycle_time`** — measured from the moment the task **leaves the first stage**
-until it **reaches the last stage**.
+**`cycle_time`** — derived from the board's **current state**, not from history:
+a task is completed when it is **currently** in the last stage (`MAX(position)`).
 
-- `tasks` lists only tasks that reached the last stage. A task created directly
-  in the last stage counts as `0` hours.
-- `hours` is a decimal, rounded to 2 decimals.
-- `average_hours` averages those tasks and is `null` when none has finished.
+- `tasks` lists only tasks currently in the last stage, so a task that reached
+  it and later moved back out is not completed and does not appear.
+- `hours` is measured from the task's **first departure from the first stage**
+  until its **most recent entry into the last stage**, rounded to 2 decimals.
+  A task that went forward, back and forward again measures the whole detour.
+- `finished_at` is that most recent entry.
+- A task created directly in the last stage never left the first stage; it counts
+  as `0` hours.
+- `completed_tasks` is the length of `tasks`.
+- `average_hours` averages those tasks and is `null` when no task is currently in
+  the last stage.
 - Tasks that were deleted are excluded; their history stays in the database but
   does not affect the dashboard.
+- Moving tasks **backwards is allowed** (there is no forward-only mode), so the
+  completed set shrinks when a task regresses. That is intended.
 
 Errors: `404 board_not_found`.
 
@@ -756,10 +769,15 @@ is Spanish and meant for humans; `details` is optional and depends on the code.
 | `email_taken` | 409 | `{ "email": "ana@example.com" }` |
 | `internal_error` | 500 | — |
 
-Validation limits, all enforced server side: `board_name` 160, `stage_name` 100,
-`title` 200, label `name` 50, `user_name` 50, `email` 254, `password` 8–72,
-label `color` `^#[0-9A-Fa-f]{6}$`, `wip_limit` and `position` non-negative
-integers.
+Validation limits, all enforced server side: `board_name` 160, `description` 2000,
+`stage_name` 100, `title` 200, label `name` 50, `user_name` 50, `email` 254,
+`password` 8–72, label `color` `^#[0-9A-Fa-f]{6}$`, `wip_limit` 0–1,000,000,
+`position` a non-negative integer.
+
+`details` is machine readable: `code`, `field` and `reason` are stable English
+identifiers (`required`, `too_long`, `negative`, `too_large`, `count_mismatch`,
+`duplicate_id`, `missing_id`, `invalid_json`), so the frontend can branch on them
+instead of parsing `message`.
 
 ---
 

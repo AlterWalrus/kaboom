@@ -20,3 +20,13 @@ type BoardSummary struct {
 	StageCount int
 	TaskCount  int
 }
+
+// BoardDetail is the read model behind the board screen: the board and its
+// children in one flat payload. Tasks are not nested inside stages, so the
+// frontend groups them by stage_id.
+type BoardDetail struct {
+	Board
+	Stages []StageView
+	Tasks  []Task
+	Labels []Label
+}

@@ -10,9 +10,11 @@ import (
 	"syscall"
 	"time"
 
+	"kanban-dashboard/internal/application"
 	"kanban-dashboard/internal/infrastructure/config"
 	"kanban-dashboard/internal/infrastructure/persistence/mysql"
 	apihttp "kanban-dashboard/internal/interfaces/http"
+	"kanban-dashboard/internal/interfaces/http/handlers"
 )
 
 func main() {
@@ -38,9 +40,16 @@ func run() error {
 	defer db.Close()
 	log.Print("mysql connection ready")
 
+	// Composition root: implementations are chosen here, never inside the
+	// inner layers.
+	boards := handlers.NewBoards(application.NewListBoards(mysql.NewBoardRepository(db)))
+
 	srv := &http.Server{
-		Addr:              ":" + cfg.AppPort,
-		Handler:           apihttp.NewRouter(db),
+		Addr: ":" + cfg.AppPort,
+		Handler: apihttp.NewRouter(apihttp.Dependencies{
+			DB:     db,
+			Boards: boards,
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,

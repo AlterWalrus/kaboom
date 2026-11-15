@@ -39,6 +39,7 @@ business rule that v1 implements.
 | `400 Bad Request` | Validation failed, or a reference belongs to the wrong board |
 | `401 Unauthorized` | Missing, malformed or expired token; bad login credentials |
 | `404 Not Found` | Resource does not exist (or was soft deleted) |
+| `405 Method Not Allowed` | The path exists but not for this method; the `Allow` header lists the valid ones |
 | `409 Conflict` | A business rule blocks the operation (WIP limit, duplicate name, stage still in use) |
 | `500 Internal Server Error` | Unexpected failure |
 
@@ -740,11 +741,13 @@ is Spanish and meant for humans; `details` is optional and depends on the code.
 | `missing_token` | 401 | — |
 | `invalid_token` | 401 | — |
 | `invalid_credentials` | 401 | — |
+| `not_found` | 404 | — (unmatched route) |
 | `board_not_found` | 404 | `{ "board_id": 1 }` |
 | `stage_not_found` | 404 | `{ "stage_id": 1 }` |
 | `task_not_found` | 404 | `{ "task_id": 1 }` |
 | `label_not_found` | 404 | `{ "label_id": 1 }` |
 | `user_not_found` | 404 | `{ "user_id": 1 }` |
+| `method_not_allowed` | 405 | — |
 | `wip_limit_reached` | 409 | `{ "stage_id", "limit", "current" }` |
 | `wip_limit_exceeded` | 409 | `{ "stage_id", "limit", "current" }` |
 | `stage_in_use` | 409 | `{ "stage_id", "tasks", "movements" }` |

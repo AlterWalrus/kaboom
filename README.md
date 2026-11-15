@@ -62,3 +62,17 @@ docker compose up -d
 ```
 
 Both are destructive: all data is lost.
+
+## Verifying the API
+
+`docs/api.md` is the contract; `scripts/acceptance.sh` proves the running API
+matches it. It rebuilds the API image, resets the database and runs black-box
+HTTP checks, printing one `PASS`/`FAIL` line per assertion:
+
+```sh
+./scripts/acceptance.sh              # every section
+./scripts/acceptance.sh boards       # a single section
+```
+
+It is destructive, like `db-reset.sh`, and only meant for the local stack. Exit
+code is non-zero when any check fails.

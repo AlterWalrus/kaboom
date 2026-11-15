@@ -6,6 +6,7 @@ The frontend might operate under different rules and should be contained within 
 - No git commits by default unless asked to. Default workflow will involve a petition (or prompt) to ask for changes, and these, besides from complying with this document, must also be reviewed, edited (as needed), tested and then commited by the developer.
 - No tests. Every change before any commit must be reviewed and tested by the developer first. It is each dev responsability to verify the code they ask their agents to generate.
 - Agents should only implement and offer advice. It is up to the developer to accept or not anything.
+- Verification is black-box: `scripts/acceptance.sh` runs HTTP checks derived from `docs/api.md`. Run it before every commit; reading it needs no Go knowledge.
 
 ## 1. System Overview
 A web-based Kanban project management application designed to manage project lifecycles using boards, stages with Work-In-Progress (WIP) limits, workflow tasks, and a real-time metrics dashboard.

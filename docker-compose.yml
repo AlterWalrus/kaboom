@@ -11,23 +11,13 @@ services:
       - "${MYSQL_PORT:-3306}:3306"
     volumes:
       - db-data:/var/lib/mysql
+      - ./migrations/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--protocol=TCP", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root}", "--silent"]
       interval: 5s
       timeout: 5s
-      retries: 10
-
-  migrate:
-    image: migrate/migrate:v4.17.1
-    depends_on:
-      db:
-        condition: service_healthy
-    volumes:
-      - ./migrations:/migrations
-    command:
-      - "-path=/migrations"
-      - "-database=mysql://${MYSQL_USER:-kanban}:${MYSQL_PASSWORD:-kanban}@tcp(db:3306)/${MYSQL_DATABASE:-kanban}"
-      - "up"
+      retries: 20
+      start_period: 30s
 
   api:
     build: .
@@ -35,8 +25,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
     environment:
       APP_PORT: ${APP_PORT:-8080}
       DB_HOST: db

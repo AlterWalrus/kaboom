@@ -8,7 +8,7 @@ The frontend might operate under different rules and should be contained within 
 - Agents should only implement and offer advice. It is up to the developer to accept or not anything.
 
 ## 1. System Overview
-A web-based Kanban project management application designed to manage project lifecycles using boards, columns with Work-In-Progress (WIP) limits, workflow cards, and a real-time metrics dashboard.
+A web-based Kanban project management application designed to manage project lifecycles using boards, stages with Work-In-Progress (WIP) limits, workflow tasks, and a real-time metrics dashboard.
 
 ---
 
@@ -16,32 +16,41 @@ A web-based Kanban project management application designed to manage project lif
 
 ### MUST (Core MVP, bare minimum bruh)
 - **Boards:** Create, list, update, and delete boards (projects).
-- **Columns:** Belong to a board; defined by `name`, `position/order`, and `wip_limit`. Represent workflow stages (e.g., *Backlog → To Do → In Progress → Testing → Done*).
-- **Cards:** Create, update, delete, and **move** across columns. Attributes: `title`, `description`, `priority`, `created_at`, and `position`.
-- **WIP Limit Enforcement (Core Business Rule):** The system **must prevent** moving a card into a target column if that column has already reached its `wip_limit` (return HTTP `409 Conflict`).
+- **Stages:** Belong to a board; defined by `stage_name`, `position` (unique per board), and `wip_limit`. Represent workflow stages (e.g., *Backlog → To Do → In Progress → Testing → Done*).
+- **Tasks:** Create, update, delete, and **move** across stages. Attributes: `title`, `description`, `priority`, `assignee`, `created_at`, and `position`.
+- **WIP Limit Enforcement (Core Business Rule):** The system **must prevent** moving a task into a target stage if that stage has already reached its `wip_limit` (return HTTP `409 Conflict`). Lowering a `wip_limit` below the number of tasks currently in the stage is rejected with the same `409 Conflict`.
 - **Metrics Dashboard:** Per-board metrics including:
-  - Card count per column and **Current WIP vs. WIP Limit**.
-  - **Cycle Time:** Elapsed time from when a card enters the "In Progress" stage until it reaches "Done".
-  - Total cards per status.
+  - Task count per stage and **Current WIP vs. WIP Limit**.
+  - **Cycle Time:** Elapsed time from when a task leaves the first stage until it reaches the last stage.
+  - **Completion percentage:** 0-based rank of the task's stage divided by `stage_count - 1`.
+  - Total tasks per stage.
 
 ### SHOULD (Secondary Features, we'll have this for sure)
-- **Users & Assignment:** Basic authentication and card assignment to specific users.
-- **Movement History:** Audit log of card transitions between columns to accurately compute cycle time.
-- **Labels/Tags:** Color-coded tags on cards.
+- **Users & Assignment:** Basic authentication (email + username + password) and task assignment to specific users.
+- **Movement History:** Audit log of task transitions between stages, including who moved the task, to accurately compute cycle time.
+- **Labels/Tags:** Color-coded tags on tasks.
+- **Activity Feed:** Board scoped action log (assignments, edits, deletions, moves).
 
 ### COULD (Future / Optional)
-- **Real-time Updates:** Multi-user synchronization via WebSockets. (We are NOT doin' this)
+- **Real-time Updates:** Multi-user synchronization via WebSockets.
 - **Advanced Charts:** Cumulative Flow Diagram (CFD) or burndown charts. (We can leave this feature for the end if we have enough time, we'll see tho)
 
 ### WON'T (Out of Scope)
 - Native mobile apps, third-party integrations, granular role-based access control (RBAC). (Not a chance)
+
+### Business rules worth remembering
+- `wip_limit = 0` means **unlimited**. There is no way to express "zero tasks allowed".
+- Boards and tasks use **soft delete** (`deleted_at`); deleting them keeps their history. Every read must filter `deleted_at IS NULL`.
+- A stage can only be deleted when no task or movement references it, otherwise history would be lost.
+- A task's `board_id` and `stage_id` must always agree; the database enforces it with a composite foreign key.
+- The last stage of a board (`MAX(position)`) is what the frontend shows as *Done*; the backend sends the stage `position` and the team derives the rest.
 
 ---
 
 ## 3. Technical Stack
 - **Backend / API:** Go (Golang) — RESTful API
 - **Database:** MySQL 8
-- **Database Migrations:** Versioned SQL migration files (e.g., `golang-migrate`). Never modify schemas manually.
+- **Database schema (pre-release):** A single destructive file, `migrations/schema.sql`, drops and rebuilds every table. MySQL applies it when the data volume is created, and `scripts/db-reset.sh` re-applies it on demand. Versioned migrations (`golang-migrate`) resume before the first deployment; the parked files are in `migrations/archive`.
 - **Frontend:** Framework-agnostic SPA or plain HTML/JS consuming the REST API.
 - **Containerization:** Fully Dockerized (`Dockerfile` + `docker-compose.yml`).
 - **Architecture:** Domain-Driven Design (DDD).
@@ -57,13 +66,13 @@ Dependencies must strictly point **inward**:
 
 ### Layer Responsibilities
 1. **Domain Layer (`internal/domain`):**
-   - **Entities:** Objects with distinct identities (`Board`, `Column`, `Card`).
+   - **Entities:** Objects with distinct identities (`Board`, `Stage`, `Task`).
    - **Value Objects:** Immutable values without identity (`WipLimit`, `Priority`).
-   - **Aggregates:** Cluster of entities treated as a single unit (`Board` as the aggregate root managing `Column` and `Card`).
+   - **Aggregates:** Cluster of entities treated as a single unit (`Board` as the aggregate root managing `Stage` and `Task`).
    - **Repository Interfaces:** Persistence contracts (e.g., `BoardRepository`) defined without implementation details.
-   - **Domain Services:** Business logic spanning multiple entities (e.g., `MoveCard` validating WIP limits).
+   - **Domain Services:** Business logic spanning multiple entities (e.g., `MoveTask` validating WIP limits).
 2. **Application Layer (`internal/application`):**
-   - **Use Cases:** Orchestrates domain objects to fulfill application flows (e.g., `CreateBoard`, `MoveCard`, `GetMetrics`). Contains no core business rules.
+   - **Use Cases:** Orchestrates domain objects to fulfill application flows (e.g., `CreateBoard`, `MoveTask`, `GetMetrics`). Contains no core business rules.
 3. **Infrastructure Layer (`internal/infrastructure`):**
    - Technical implementations: MySQL 8 repository implementations, database connections, and environment configurations.
 4. **Interfaces / Presentation Layer (`internal/interfaces/http`):**
@@ -79,14 +88,14 @@ kanban-dashboard/
 │   ├── domain/                     # CORE (zero technical dependencies)
 │   │   ├── board/
 │   │   │   ├── board.go            # Board entity/aggregate root
-│   │   │   ├── column.go           # Column entity (+ WipLimit value object)
-│   │   │   ├── card.go             # Card entity
+│   │   │   ├── stage.go            # Stage entity (+ WipLimit value object)
+│   │   │   ├── task.go             # Task entity (+ Priority value object)
 │   │   │   └── repository.go       # BoardRepository interface
 │   │   └── service/
-│   │       └── move_card.go        # Domain service (WIP limit validation)
+│   │       └── move_task.go        # Domain service (WIP limit validation)
 │   ├── application/                # USE CASES
 │   │   ├── create_board.go
-│   │   ├── move_card.go
+│   │   ├── move_task.go
 │   │   └── get_metrics.go
 │   ├── infrastructure/             # TECHNICAL DETAILS
 │   │   ├── persistence/mysql/
@@ -95,12 +104,14 @@ kanban-dashboard/
 │   └── interfaces/http/            # ENTRYPOINT (REST API)
 │       ├── handlers/
 │       └── router.go
-├── migrations/                     # Versioned SQL migrations
-│   ├── 000001_init.up.sql
-│   └── 000001_init.down.sql
+├── migrations/
+│   ├── schema.sql                  # Development schema (destructive rebuild)
+│   └── archive/                    # Parked golang-migrate files
+├── scripts/
+│   └── db-reset.sh                 # Re-applies migrations/schema.sql
 ├── frontend/                       # Frontend client application
 ├── Dockerfile                      # Multi-stage Go backend build
-├── docker-compose.yml              # Orchestrates api, db, (migrate, frontend)
+├── docker-compose.yml              # Orchestrates api, db, (frontend)
 └── README.md
 ```
 
@@ -108,13 +119,17 @@ kanban-dashboard/
 
 ## 5. Data Model (MySQL 8)
 
-All schemas must be generated via versioned migration files.
+`migrations/schema.sql` is the source of truth.
 
-- **`boards`**: `id`, `name`, `description`, `created_at`
-- **`columns`**: `id`, `board_id` (FK), `name`, `position`, `wip_limit`
-- **`cards`**: `id`, `column_id` (FK), `title`, `description`, `priority`, `assignee`, `created_at`, `position`
-- **`card_movements`**: `id`, `card_id` (FK), `from_column_id`, `to_column_id`, `moved_at` *(used for cycle time calculation)*
-- **`users`** *(optional)*: `id`, `name`, `email`, `password_hash`
+- **`board`**: `id`, `board_name`, `description`, `created_at`, `updated_at`, `deleted_at` *(soft delete)*
+- **`user`**: `id`, `user_name`, `email`, `password_hash`, `created_at`, `updated_at`
+- **`stage`**: `id`, `board_id` (FK), `stage_name`, `position` *(unique per board)*, `wip_limit` *(0 = unlimited)*, `created_at`, `updated_at`
+- **`priority`**: `id`, `priority_name` *(Spanish, user facing)*, `level` *(ordering, 1..4)*, `color`; seeded with `Baja`, `Media`, `Alta`, `Crítica`
+- **`task`**: `id`, `board_id`, `stage_id` *(composite FK with `board_id`)*, `title`, `description`, `priority_id` (FK), `assignee_id` (FK, nullable), `position`, `created_at`, `updated_at`, `deleted_at` *(soft delete)*
+- **`label`**: `id`, `board_id` (FK), `name` *(unique per board)*, `color` *(#RRGGBB)*
+- **`task_label`**: `task_id`, `label_id` *(composite PK)*
+- **`task_movement`**: `id`, `task_id` (FK), `user_id` (FK, nullable), `from_stage_id`, `to_stage_id`, `moved_at` *(cycle time and stage history)*
+- **`action_log`**: `id`, `board_id` (FK), `task_id` (nullable), `user_id` (nullable), `action_type` (ENUM), `payload` (JSON), `created_at` *(board activity feed)*
 
 ---
 
@@ -123,28 +138,32 @@ All schemas must be generated via versioned migration files.
 ```http
 GET    /boards                 # List all boards
 POST   /boards                 # Create a new board
-GET    /boards/{id}            # Retrieve board with its columns and cards
+GET    /boards/{id}            # Retrieve board with its stages and tasks
 PUT    /boards/{id}            # Update board details
-DELETE /boards/{id}            # Delete a board
+DELETE /boards/{id}            # Soft delete a board
 
-POST   /boards/{id}/columns    # Create a column (includes wip_limit)
-PUT    /columns/{id}           # Update column details or wip_limit
+POST   /boards/{id}/stages     # Create a stage (includes wip_limit)
+PUT    /stages/{id}            # Update stage details or wip_limit
+DELETE /stages/{id}            # Delete a stage (409 if it has tasks or movements)
 
-POST   /columns/{id}/cards     # Create a card inside a column
-PUT    /cards/{id}             # Update card details
-POST   /cards/{id}/move        # Move card to target column (validates WIP; returns 409 Conflict if exceeded)
-DELETE /cards/{id}             # Delete a card
+POST   /stages/{id}/tasks      # Create a task inside a stage
+PUT    /tasks/{id}             # Update task details
+POST   /tasks/{id}/move        # Move task to target stage (validates WIP; returns 409 Conflict if exceeded)
+DELETE /tasks/{id}             # Soft delete a task
 
-GET    /boards/{id}/metrics    # Retrieve dashboard metrics (WIP status, cycle time, card counts)
+GET    /boards/{id}/metrics    # Retrieve dashboard metrics (WIP status, cycle time, completion, task counts)
 ```
+
+Priorities, labels and the activity feed still need their endpoints defined
+(`GET /priorities`, board scoped label CRUD, `GET /boards/{id}/activity`).
 
 ---
 
 ## 7. Containerization & Deployment
 - **Backend `Dockerfile`:** Must use a **multi-stage build** (compile the Go binary in a builder stage, copy binary to a minimal runtime image like `alpine` or `scratch`).
 - **`docker-compose.yml` Services:**
-  - `db`: `mysql:8` image with persistent volume and environment variables for credentials/database.
+  - `db`: `mysql:8` image with persistent volume, credentials from the environment, and `migrations/schema.sql` mounted into `/docker-entrypoint-initdb.d` so a fresh volume is initialized automatically.
   - `api`: Go backend container; depends on `db`.
-  - `migrate` *(optional)*: Runs database migrations on startup.
   - `frontend` *(optional)*: Serves the frontend application.
+- **Schema changes:** edit `migrations/schema.sql` and run `./scripts/db-reset.sh` (or `docker compose down -v` to wipe the volume).
 - **Goal:** Running `docker-compose up` must bring up the entire functional stack with zero host dependencies.

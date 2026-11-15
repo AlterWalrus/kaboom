@@ -1,6 +1,6 @@
 package application
 
-// TODO: MoveCard use case.
+// TODO: MoveTask use case.
 //
 // Orchestrates the domain service and returns a conflict error when the
-// target column has reached its WIP limit.
+// target stage has reached its WIP limit.

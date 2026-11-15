@@ -1,10 +1,71 @@
 package main
 
-// TODO: bootstrap the application:
-//   - load configuration from the environment
-//   - open the MySQL connection
-//   - build the application use cases
-//   - register the HTTP router
-//   - start listening for requests
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"kanban-dashboard/internal/infrastructure/config"
+	"kanban-dashboard/internal/infrastructure/persistence/mysql"
+	apihttp "kanban-dashboard/internal/interfaces/http"
+)
+
 func main() {
+	if err := run(); err != nil {
+		log.Fatalf("api: %v", err)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	log.Printf("connecting to mysql at %s:%s/%s", cfg.DB.Host, cfg.DB.Port, cfg.DB.Name)
+	db, err := mysql.Connect(ctx, cfg.DB)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	log.Print("mysql connection ready")
+
+	srv := &http.Server{
+		Addr:              ":" + cfg.AppPort,
+		Handler:           apihttp.NewRouter(db),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	serverErr := make(chan error, 1)
+	go func() {
+		log.Printf("listening on %s", srv.Addr)
+		serverErr <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-serverErr:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	case <-ctx.Done():
+		log.Print("shutting down")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

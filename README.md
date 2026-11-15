@@ -9,7 +9,7 @@ SOME BASIC DEV RULES
 ## Stack
 
 - **Backend:** Go (REST API, DDD)
-- **Database:** MySQL 8 with versioned SQL migrations
+- **Database:** MySQL 8, rebuilt from `migrations/schema.sql` (versioned migrations before deployment)
 - **Frontend:** React or something, idk
 - **Containers:** Docker + docker-compose
 
@@ -21,7 +21,9 @@ internal/domain/         # entities, value objects, aggregate, repository contra
 internal/application/    # use cases
 internal/infrastructure/ # MySQL repositories, configuration
 internal/interfaces/http/# router, handlers, DTOs
-migrations/              # versioned SQL migrations
+migrations/schema.sql    # development schema (drops and rebuilds everything)
+migrations/archive/      # parked golang-migrate files
+scripts/db-reset.sh      # re-applies the schema
 frontend/                # client application
 ```
 
@@ -33,5 +35,29 @@ Dependencies point inward: `interfaces` → `application` → `domain` ← `infr
 docker compose up --build
 ```
 
-This starts the database, applies the migrations and runs the API on
-<http://localhost:8080>.
+This starts MySQL, applies `migrations/schema.sql` the first time the volume is
+created, and runs the API on <http://localhost:8080>.
+
+Useful endpoints:
+
+```sh
+curl http://localhost:8080/health      # liveness
+curl http://localhost:8080/health/db   # also pings MySQL
+```
+
+## Resetting the database
+
+After editing `migrations/schema.sql`, rebuild the running database with:
+
+```sh
+./scripts/db-reset.sh
+```
+
+Or wipe the volume and let MySQL initialize again:
+
+```sh
+docker compose down -v
+docker compose up -d
+```
+
+Both are destructive: all data is lost.

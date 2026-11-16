@@ -82,6 +82,7 @@ func run() error {
 			Tasks:   tasks,
 			History: history,
 			Metrics: metrics,
+			Origin:  cfg.CORSOrigin,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

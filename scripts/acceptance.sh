@@ -15,7 +15,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 BASE_URL=${BASE_URL:-http://localhost:8080}
-SECTIONS=${SECTIONS:-boards boardwrite stages tasks move history metrics routing layering}
+SECTIONS=${SECTIONS:-boards boardwrite stages tasks move history metrics health routing layering}
 
 TMP=$(mktemp)
 trap 'rm -f "$TMP"' EXIT INT TERM
@@ -145,6 +145,10 @@ section_boardwrite() {
     check 'a board without description gets an empty one' '' "$(j '.description')"
     solo=$(j '.id')
 
+    call POST /boards '{"board_name":"Campos extra","bogus":true,"stage_count":7}'
+    check 'unknown request fields are ignored' 'Campos extra' "$(j '.board_name')"
+    check 'server-owned fields on input are ignored' 0 "$(j '.stages | length')"
+
     call POST /boards '{"board_name":"   "}'
     check 'a blank board_name is rejected' 400 "$code"
     check 'the blank name reports its field' board_name "$(j '.error.details.field')"
@@ -176,8 +180,8 @@ section_boardwrite() {
     check 'board detail exposes stage positions' '0,1' \
         "$(j '[.stages[].position] | join(",")')"
 
-    # Labels and tasks have no endpoints yet, so this payload is proved with rows
-    # seeded directly.
+    # Labels have no endpoints yet, and tasks are seeded directly to control
+    # their ids, priority and assignee.
     printf "INSERT INTO label (id, board_id, name, color) VALUES (900,$board_id,'zeta','#e03131'),(901,$board_id,'alfa','#4dabf7');" | sql
     printf "INSERT INTO \`user\` (id, user_name, email, password_hash) VALUES (900,'ana','ana@example.com','x');" | sql
     printf "INSERT INTO task (id, board_id, stage_id, title, description, priority_id, assignee_id, position) VALUES (900,$board_id,$stage_backlog,'Primera','',2,NULL,0),(901,$board_id,$stage_backlog,'Segunda','',3,900,1),(902,$board_id,$stage_done,'Tercera','',2,NULL,0);" | sql
@@ -311,8 +315,7 @@ section_stages() {
     call POST /boards/abc/stages '{"stage_name":"x"}'
     check 'a non numeric board id answers 404' not_found "$(j '.error.code')"
 
-    # Three live tasks in En Progreso, seeded directly: the task endpoints do
-    # not exist yet.
+    # Three live tasks in En Progreso, seeded directly to bypass the WIP limit.
     printf "INSERT INTO task (board_id, stage_id, title, description) VALUES ($stage_board,%s,'W1',''),($stage_board,%s,'W2',''),($stage_board,%s,'W3','');" \
         "$stage_b" "$stage_b" "$stage_b" | sql
 
@@ -333,6 +336,9 @@ section_stages() {
     check 'a partial update changes the name' 'En curso' "$(j '.stage_name')"
     check 'a partial update keeps the position' 1 "$(j '.position')"
     check 'a partial update keeps the WIP limit' 0 "$(j '.wip_limit')"
+
+    call PUT "/stages/$stage_b" '{"position":0}'
+    check 'a position sent to a stage is ignored' 1 "$(j '.position')"
 
     call PUT "/stages/$stage_b" '{"wip_limit":-1}'
     check 'a negative wip_limit is rejected' 400 "$code"
@@ -806,6 +812,12 @@ section_history() {
     check 'the stage entry carries the new name' 'Hecho' "$(j '.[0].payload.stage_name')"
     check 'a stage action has no task' null "$(j '.[0].task_id')"
 
+    entries=$(j 'length')
+    call PUT "/stages/$listo" '{}'
+    check 'an empty stage update still answers 200' 200 "$code"
+    call GET "/boards/$history_board/activity"
+    check 'an empty stage update writes nothing' "$entries" "$(j 'length')"
+
     call POST "/boards/$history_board/stages" '{"stage_name":"Temporal"}'
     temporal=$(j '.id')
     call DELETE "/stages/$temporal"
@@ -818,6 +830,12 @@ section_history() {
     call GET "/boards/$history_board/activity"
     check 'a board update writes board_updated' board_updated "$(j '.[0].action_type')"
     check 'the board payload carries the field' 'segunda' "$(j '.[0].payload.description')"
+
+    entries=$(j 'length')
+    call PUT "/boards/$history_board" '{}'
+    check 'an empty board update still answers 200' 200 "$code"
+    call GET "/boards/$history_board/activity"
+    check 'an empty board update writes nothing' "$entries" "$(j 'length')"
 
     # A reorder changes no stage row, so it writes no entry.
     entries=$(j 'length')
@@ -1042,6 +1060,29 @@ section_metrics() {
 }
 
 # ---------------------------------------------------------------------------
+# health: liveness and readiness probes
+# ---------------------------------------------------------------------------
+
+section_health() {
+    printf '\n== health ==\n'
+
+    call GET /health
+    check 'GET /health -> 200' 200 "$code"
+    check 'liveness reports ok' ok "$(j '.status')"
+    check 'liveness names the service' kaboom-api "$(j '.service')"
+    check 'liveness exposes the documented keys' 'service,status,time' \
+        "$(j 'keys | join(",")')"
+    check 'liveness time is second precision RFC 3339' true \
+        "$(j '.time | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")')"
+
+    call GET /health/db
+    check 'GET /health/db -> 200' 200 "$code"
+    check 'readiness reports the database up' up "$(j '.database')"
+    check 'readiness exposes the documented keys' 'database,status' \
+        "$(j 'keys | join(",")')"
+}
+
+# ---------------------------------------------------------------------------
 # routing: unmatched paths and wrong methods still return the error envelope
 # ---------------------------------------------------------------------------
 
@@ -1059,6 +1100,40 @@ section_routing() {
     check 'wrong method advertises the allowed methods' 'GET, HEAD' \
         "$(curl -s -o /dev/null -D - -X POST "$BASE_URL/health" \
             | tr -d '\r' | awk -F': ' 'tolower($1) == "allow" { print $2 }')"
+
+    # CORS: the configured dev origin is allowed, other origins get nothing.
+    origin='http://localhost:5173'
+    check 'a preflight answers 204' 204 \
+        "$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS "$BASE_URL/boards" \
+            -H "Origin: $origin" -H 'Access-Control-Request-Method: GET')"
+    check 'the preflight allows the dev origin' "$origin" \
+        "$(curl -s -o /dev/null -D - -X OPTIONS "$BASE_URL/boards" -H "Origin: $origin" \
+            -H 'Access-Control-Request-Method: GET' \
+            | tr -d '\r' | awk -F': ' 'tolower($1) == "access-control-allow-origin" { print $2 }')"
+    check 'the preflight advertises the methods' 'GET, POST, PUT, DELETE, OPTIONS' \
+        "$(curl -s -o /dev/null -D - -X OPTIONS "$BASE_URL/boards" -H "Origin: $origin" \
+            -H 'Access-Control-Request-Method: GET' \
+            | tr -d '\r' | awk -F': ' 'tolower($1) == "access-control-allow-methods" { print $2 }')"
+    check 'the preflight advertises the headers' 'Authorization, Content-Type' \
+        "$(curl -s -o /dev/null -D - -X OPTIONS "$BASE_URL/boards" -H "Origin: $origin" \
+            -H 'Access-Control-Request-Method: GET' \
+            | tr -d '\r' | awk -F': ' 'tolower($1) == "access-control-allow-headers" { print $2 }')"
+    check 'a real response carries the allowed origin' "$origin" \
+        "$(curl -s -o /dev/null -D - "$BASE_URL/boards" -H "Origin: $origin" \
+            | tr -d '\r' | awk -F': ' 'tolower($1) == "access-control-allow-origin" { print $2 }')"
+    check 'another origin gets no CORS header' '' \
+        "$(curl -s -o /dev/null -D - "$BASE_URL/boards" -H 'Origin: http://evil.example' \
+            | tr -d '\r' | awk -F': ' 'tolower($1) == "access-control-allow-origin" { print $2 }')"
+
+    # Body and path strictness.
+    call POST /boards '{"board_name":"Trailing"} x'
+    check 'a body with trailing data is rejected' 400 "$code"
+    check 'trailing data reports invalid_json' invalid_json \
+        "$(j '.error.details.reason')"
+
+    call GET /boards/abc
+    check 'a non-numeric id is a 404' 404 "$code"
+    check 'a non-numeric id uses not_found' not_found "$(j '.error.code')"
 }
 
 # ---------------------------------------------------------------------------

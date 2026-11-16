@@ -22,7 +22,7 @@ func (h *Health) Liveness(w http.ResponseWriter, _ *http.Request) {
 	respondJSON(w, http.StatusOK, map[string]any{
 		"status":  "ok",
 		"service": "kaboom-api",
-		"time":    time.Now().UTC(),
+		"time":    time.Now().UTC().Format(time.RFC3339),
 	})
 }
 

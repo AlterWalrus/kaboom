@@ -31,6 +31,12 @@ func (uc *UpdateStage) Execute(ctx context.Context, in UpdateStageInput) (board.
 		return board.StageView{}, err
 	}
 
+	// An empty PUT changes nothing: no write, no activity entry, no bumped
+	// updated_at. That keeps it consistent with the other partial updates.
+	if in.Name == nil && in.WipLimit == nil {
+		return view, nil
+	}
+
 	stage := view.Stage
 	if in.Name != nil {
 		stage.Name = *in.Name

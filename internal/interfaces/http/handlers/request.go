@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
 )
@@ -14,14 +16,27 @@ const maxBodyBytes = 1 << 20
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 
-	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
-		RespondError(w, http.StatusBadRequest, CodeValidationError, map[string]any{
-			"reason": "invalid_json",
-		})
+	decoder := json.NewDecoder(r.Body)
+	if err := decoder.Decode(dst); err != nil {
+		respondInvalidJSON(w)
+		return false
+	}
+
+	// A second value in the stream means the body is not a single JSON object,
+	// which is what every write endpoint expects.
+	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
+		respondInvalidJSON(w)
 		return false
 	}
 
 	return true
+}
+
+// respondInvalidJSON is the shared 400 for a body that is not one JSON value.
+func respondInvalidJSON(w http.ResponseWriter) {
+	RespondError(w, http.StatusBadRequest, CodeValidationError, map[string]any{
+		"reason": "invalid_json",
+	})
 }
 
 // pathID extracts a numeric path parameter. It answers 404 when the value

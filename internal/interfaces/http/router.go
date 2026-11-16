@@ -18,6 +18,8 @@ type Dependencies struct {
 	Tasks   *handlers.Tasks
 	History *handlers.History
 	Metrics *handlers.Metrics
+	// Origin is the single browser origin allowed by CORS.
+	Origin string
 }
 
 // NewRouter builds the HTTP router and wires it to the handlers.
@@ -52,7 +54,7 @@ func NewRouter(deps Dependencies) http.Handler {
 
 	mux.HandleFunc("GET /boards/{id}/metrics", deps.Metrics.Get)
 
-	return logRequests(jsonErrors(mux))
+	return logRequests(cors(deps.Origin, jsonErrors(mux)))
 }
 
 // jsonErrors answers unmatched routes and wrong methods with the same error

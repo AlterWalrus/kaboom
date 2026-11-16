@@ -5,9 +5,9 @@ backend and the frontend: every request body, response body, status code and
 business rule that v1 implements.
 
 - Base URL (development): `http://localhost:8080`
-- Everything is JSON. Requests with a body must send
-  `Content-Type: application/json`. Responses are `application/json` except
-  `204 No Content`, which has no body.
+- Everything is JSON. Send `Content-Type: application/json` on requests with a
+  body; the API parses every body as JSON regardless. Responses are
+  `application/json` except `204 No Content`, which has no body.
 - No API version prefix. Paths are `/boards`, `/stages`, `/tasks`, `/labels`,
   `/priorities`, `/users`, `/auth`, `/health`.
 
@@ -24,10 +24,11 @@ business rule that v1 implements.
 | Null | Only `assignee`, `user`, `task_id`, `from_stage`, `cycle_time.average_hours` and `completion.average_percentage` can be `null` |
 | Unknown request fields | Ignored, except `stage_id` on `PUT /tasks/{id}` which is rejected (see §8) |
 | Partial `PUT` | Only the fields present change. Absent = untouched. Explicit `null` clears a nullable field |
+| Whitespace | `board_name`, `description`, `stage_name` and `title` are trimmed; a field that is only whitespace counts as empty |
 | Pagination | None. `GET /boards`, `GET /users`, `GET /boards/{id}/movements`, `GET /tasks/{id}/movements` and `GET /boards/{id}/activity` return everything |
 | Positions | Density invariant: tasks in a stage and stages in a board are always `0..n-1` with no gaps |
 | Delete style | Boards and tasks are **soft deleted** and vanish from every read. Stages and labels are hard deleted under the rules in §6 and §7 |
-| Server-owned fields | `id`, `board_id`, `created_at`, `updated_at`, `task_count`, `stage_count`, and computed `position` values. Clients never send them |
+| Server-owned fields | `id`, `board_id`, `created_at`, `updated_at`, `task_count` and `stage_count` are assigned by the server and ignored on input. Stage `position` is always computed; task `position` is a client target index |
 
 `null` is only meaningful for a nullable field (`assignee`). Sending `null` for
 one that cannot be null (`board_name`, `description`, `stage_name`, …) is treated
@@ -46,6 +47,7 @@ as if the field were absent, so it never clears anything.
 | `405 Method Not Allowed` | The path exists but not for this method; the `Allow` header lists the valid ones |
 | `409 Conflict` | A business rule blocks the operation (WIP limit, duplicate name, stage still in use) |
 | `500 Internal Server Error` | Unexpected failure |
+| `503 Service Unavailable` | A health probe could not reach the database |
 
 There is no `403` in v1: every authenticated user can read and write every
 board (see §14).
@@ -83,6 +85,14 @@ board (see §14).
 | `GET` | `/boards/{id}/metrics` | yes |
 | `GET` | `/health` | no |
 | `GET` | `/health/db` | no |
+
+> **Implementation status.** Every endpoint in this table is part of the v1
+> contract. Boards, stages, tasks, history, metrics and health are implemented
+> today. `auth`, `users`, `priorities` and the label endpoints
+> (`POST /boards/{id}/labels`, `PUT /labels/{id}`, `DELETE /labels/{id}`,
+> `PUT /tasks/{id}/labels`) belong to other slices and currently answer
+> `404 not_found`. Until they land the API does not check the `Authorization`
+> header, so every request works without a token.
 
 ---
 
@@ -367,8 +377,8 @@ Auth: yes.
 | `wip_limit` | optional, integer ≥ 0, defaults to `0` (unlimited) |
 
 `201 Created` — stage object. The stage is **appended**: `position` becomes the
-current highest `position + 1` (or `0` for the first stage). `position` is never
-accepted from the client here.
+current highest `position + 1` (or `0` for the first stage). A `position` sent
+by a client is ignored here.
 
 Errors: `400 validation_error`, `404 board_not_found`.
 
@@ -404,7 +414,7 @@ Auth: yes. Partial update.
 
 `200 OK` — stage object.
 
-`position` is **not** accepted here; use `PUT /boards/{id}/stages/order`.
+`position` is ignored here; use `PUT /boards/{id}/stages/order`.
 
 Lowering `wip_limit` below the number of live tasks already in the stage is
 rejected with `409 wip_limit_exceeded`:
@@ -577,7 +587,8 @@ Auth: yes. Partial update.
 ```
 
 - `assignee_id: null` unassigns the task.
-- Changing `position` reorders the task inside its current stage.
+- Changing `position` reorders the task inside its current stage; the value is
+  clamped to the number of tasks in the stage.
 - `stage_id` is **not** accepted: sending it returns `400 use_move_endpoint`.
   Changing stage always goes through `POST /tasks/{id}/move`, because only that
   path validates WIP and records the movement.
@@ -598,7 +609,7 @@ Auth: yes. Moves a task to a stage, or reorders it inside its current stage.
 | Field | Rules |
 |---|---|
 | `stage_id` | required, must belong to the task's board |
-| `position` | optional; omitted = append to the end of the target stage |
+| `position` | optional and clamped to the target stage length; omitted = append to the end of the stage |
 
 Behaviour:
 
@@ -686,7 +697,7 @@ and every write endpoint appends its own activity entry.
 
 | Field | Notes |
 |---|---|
-| `task_title` | copied from the task, so the feed renders without a second lookup |
+| `task_title` | read from the task when the history is fetched, so a rename shows the new title |
 | `from_stage` | `null` only for rows written outside the API; the move endpoint always knows the source |
 | `to_stage` | always present |
 | `user` | `null` until authentication ships; then `{ "id", "user_name" }` |
@@ -695,8 +706,8 @@ and every write endpoint appends its own activity entry.
 ### `GET /boards/{id}/movements`
 
 Auth: yes. `200 OK` — array of movement objects for every live task of the
-board, newest first (`moved_at DESC`, `id DESC`). A task currently in its
-original stage contributes no row.
+board, newest first (`moved_at DESC`, `id DESC`). A task that never changed
+stage contributes no row.
 
 Errors: `404 board_not_found`.
 
@@ -752,7 +763,8 @@ Rules the backend keeps:
   so the feed can never disagree with the board.
 - `PUT /tasks/{id}` with only an assignment writes `task_assigned`; any other
   edited field writes `task_updated`. A request that changes both writes two
-  entries. A request that changes nothing writes none.
+  entries. A request with no editable fields (`{}`) writes nothing; sending a
+  field with its current value still counts as an edit.
 - Reordering stages writes no entry (the stage rows themselves do not change).
 - Deleting a board writes no entry: the board is unreachable afterwards.
 - `user` is `null` in v1 because there is no authenticated user yet; the columns
@@ -865,7 +877,7 @@ is Spanish and meant for humans; `details` is optional and depends on the code.
 
 | Code | Status | `details` |
 |---|---|---|
-| `validation_error` | 400 | `{ "field": "board_name", "reason": "..." }` |
+| `validation_error` | 400 | `{ "field": "board_name", "reason": "..." }`; `invalid_json` omits `field` |
 | `invalid_priority` | 400 | `{ "priority_id": 9 }` |
 | `label_not_in_board` | 400 | `{ "label_ids": [5] }` |
 | `stage_not_in_board` | 400 | `{ "stage_id": 9 }` |
@@ -888,6 +900,9 @@ is Spanish and meant for humans; `details` is optional and depends on the code.
 | `user_name_taken` | 409 | `{ "user_name": "ana" }` |
 | `email_taken` | 409 | `{ "email": "ana@example.com" }` |
 | `internal_error` | 500 | — |
+
+A path id that is not a positive integer (for example `/boards/abc`) answers
+`404 not_found`: no resource can exist there, so there is no entity id to echo.
 
 Validation limits, all enforced server side: `board_name` 160, `description` 2000,
 `stage_name` 100, `title` 200, label `name` 50, `user_name` 50, `email` 254,
@@ -935,9 +950,11 @@ instead of parsing `message`.
 A `401` on any request means the token is missing or expired: wipe it and go back
 to the login screen.
 
-**CORS.** The API allows the dev frontend origin, the methods used above, and the
-`Authorization` and `Content-Type` headers, so the React dev server on a
-different port works unchanged.
+**CORS.** The API allows exactly one browser origin, configured with the
+`CORS_ORIGIN` environment variable (default `http://localhost:5173`). It
+advertises `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS` and the `Authorization` and
+`Content-Type` headers. Preflights answer `204 No Content`; a request from any
+other origin gets no CORS headers and the browser blocks it.
 
 **Drag and drop.**
 
@@ -997,7 +1014,44 @@ responses of the write endpoints do not carry the new entries.
 
 ---
 
-## 15. Smoke test
+## 15. Health
+
+Two probes for containers and uptime checks. They never require a token, not
+even after authentication lands.
+
+### `GET /health`
+
+`200 OK` while the process is up:
+
+```json
+{ "status": "ok", "service": "kaboom-api", "time": "2026-11-15T08:00:00Z" }
+```
+
+### `GET /health/db`
+
+Also pings MySQL, with a 2 second timeout.
+
+`200 OK`:
+
+```json
+{ "status": "ok", "database": "up" }
+```
+
+`503 Service Unavailable` when MySQL does not answer:
+
+```json
+{ "status": "degraded", "database": "down", "error": "..." }
+```
+
+`error` is the raw driver message, only meant for local debugging.
+
+---
+
+## 16. Smoke test
+
+> The `register` call below assumes the auth slice has landed. Until then, drop
+> it and the `AUTH` header: the current backend accepts every request without a
+> token.
 
 Against a fresh database (`./scripts/db-reset.sh`):
 

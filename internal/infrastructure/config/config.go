@@ -8,7 +8,9 @@ import (
 // Config holds every runtime setting the API needs.
 type Config struct {
 	AppPort string
-	DB      DBConfig
+	// CORSOrigin is the only browser origin allowed to call the API.
+	CORSOrigin string
+	DB         DBConfig
 }
 
 // DBConfig holds the MySQL connection settings.
@@ -24,7 +26,8 @@ type DBConfig struct {
 // development defaults so `go run ./cmd/api` works out of the box.
 func Load() (Config, error) {
 	cfg := Config{
-		AppPort: env("APP_PORT", "8080"),
+		AppPort:    env("APP_PORT", "8080"),
+		CORSOrigin: env("CORS_ORIGIN", "http://localhost:5173"),
 		DB: DBConfig{
 			Host:     env("DB_HOST", "localhost"),
 			Port:     env("DB_PORT", "3306"),

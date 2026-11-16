@@ -161,7 +161,13 @@ func (r *BoardRepository) FindBoardDetail(ctx context.Context, boardID int64) (b
 // CreateBoard stores a new board and reads it back, so the answer carries the
 // database generated timestamps.
 func (r *BoardRepository) CreateBoard(ctx context.Context, b board.Board) (board.Board, error) {
-	result, err := r.db.ExecContext(ctx, insertBoardSQL, b.Name, b.Description)
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return board.Board{}, fmt.Errorf("begin create board: %w", err)
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(ctx, insertBoardSQL, b.Name, b.Description)
 	if err != nil {
 		return board.Board{}, fmt.Errorf("insert board: %w", err)
 	}
@@ -169,6 +175,16 @@ func (r *BoardRepository) CreateBoard(ctx context.Context, b board.Board) (board
 	id, err := result.LastInsertId()
 	if err != nil {
 		return board.Board{}, fmt.Errorf("board id: %w", err)
+	}
+
+	if err := logAction(ctx, tx, id, nil, nil, board.ActionBoardCreated, map[string]any{
+		"board_name": b.Name,
+	}); err != nil {
+		return board.Board{}, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return board.Board{}, fmt.Errorf("commit create board: %w", err)
 	}
 
 	return findBoard(ctx, r.db, id)
@@ -180,14 +196,17 @@ func (r *BoardRepository) CreateBoard(ctx context.Context, b board.Board) (board
 func (r *BoardRepository) UpdateBoard(ctx context.Context, boardID int64, name, description *string) error {
 	sets := make([]string, 0, 2)
 	args := make([]any, 0, 3)
+	payload := make(map[string]any, 2)
 
 	if name != nil {
 		sets = append(sets, "board_name = ?")
 		args = append(args, *name)
+		payload["board_name"] = *name
 	}
 	if description != nil {
 		sets = append(sets, "description = ?")
 		args = append(args, *description)
+		payload["description"] = *description
 	}
 
 	// Nothing to write: the request was empty. Reading the row still reports a
@@ -200,7 +219,13 @@ func (r *BoardRepository) UpdateBoard(ctx context.Context, boardID int64, name, 
 	query := "UPDATE board SET " + strings.Join(sets, ", ") + " WHERE id = ? AND deleted_at IS NULL"
 	args = append(args, boardID)
 
-	result, err := r.db.ExecContext(ctx, query, args...)
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin update board %d: %w", boardID, err)
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("update board %d: %w", boardID, err)
 	}
@@ -215,6 +240,13 @@ func (r *BoardRepository) UpdateBoard(ctx context.Context, boardID int64, name, 
 		return board.ErrBoardNotFound
 	}
 
+	if err := logAction(ctx, tx, boardID, nil, nil, board.ActionBoardUpdated, payload); err != nil {
+		return err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit update board %d: %w", boardID, err)
+	}
 	return nil
 }
 

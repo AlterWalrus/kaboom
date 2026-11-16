@@ -20,7 +20,7 @@ type Assignee struct {
 }
 
 // Task is a unit of work inside a stage. Position is dense (0..n-1) within its
-// stage and defines the order inside the column.
+// stage and defines the order inside the stage.
 type Task struct {
 	ID          int64
 	BoardID     int64
@@ -47,7 +47,7 @@ type TaskPatch struct {
 }
 
 // ClampPosition keeps an insertion index inside 0..length, so a client asking
-// for position 99 of a three task column lands at the end instead of leaving a
+// for position 99 of a three task stage lands at the end instead of leaving a
 // gap.
 func ClampPosition(position, length int) int {
 	switch {

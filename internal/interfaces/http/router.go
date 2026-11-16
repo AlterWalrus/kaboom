@@ -12,10 +12,11 @@ import (
 // Dependencies are the handlers the router exposes. The composition root
 // (cmd/api) builds them, so this package never reaches into the infrastructure.
 type Dependencies struct {
-	DB     *sql.DB
-	Boards *handlers.Boards
-	Stages *handlers.Stages
-	Tasks  *handlers.Tasks
+	DB      *sql.DB
+	Boards  *handlers.Boards
+	Stages  *handlers.Stages
+	Tasks   *handlers.Tasks
+	History *handlers.History
 }
 
 // NewRouter builds the HTTP router and wires it to the handlers.
@@ -41,7 +42,12 @@ func NewRouter(deps Dependencies) http.Handler {
 	mux.HandleFunc("POST /stages/{id}/tasks", deps.Tasks.Create)
 	mux.HandleFunc("GET /tasks/{id}", deps.Tasks.Get)
 	mux.HandleFunc("PUT /tasks/{id}", deps.Tasks.Update)
+	mux.HandleFunc("POST /tasks/{id}/move", deps.Tasks.Move)
 	mux.HandleFunc("DELETE /tasks/{id}", deps.Tasks.Delete)
+
+	mux.HandleFunc("GET /boards/{id}/movements", deps.History.BoardMovements)
+	mux.HandleFunc("GET /tasks/{id}/movements", deps.History.TaskMovements)
+	mux.HandleFunc("GET /boards/{id}/activity", deps.History.Activity)
 
 	return logRequests(jsonErrors(mux))
 }

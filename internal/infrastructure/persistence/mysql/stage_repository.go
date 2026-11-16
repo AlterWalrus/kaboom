@@ -103,6 +103,15 @@ func (r *BoardRepository) CreateStage(ctx context.Context, stage board.Stage) (b
 		return board.StageView{}, fmt.Errorf("stage id: %w", err)
 	}
 
+	if err := logAction(ctx, tx, stage.BoardID, nil, nil, board.ActionStageCreated, map[string]any{
+		"stage_id":   id,
+		"stage_name": stage.Name,
+		"position":   position,
+		"wip_limit":  int(stage.WipLimit),
+	}); err != nil {
+		return board.StageView{}, err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return board.StageView{}, fmt.Errorf("commit create stage: %w", err)
 	}
@@ -143,6 +152,14 @@ WHERE s.id = ?`, stage.Name, int(stage.WipLimit), stage.ID)
 		return board.StageView{}, fmt.Errorf("read updated stage %d: %w", stage.ID, err)
 	}
 
+	if err := logAction(ctx, tx, view.BoardID, nil, nil, board.ActionStageUpdated, map[string]any{
+		"stage_id":   view.ID,
+		"stage_name": view.Name,
+		"wip_limit":  int(view.WipLimit),
+	}); err != nil {
+		return board.StageView{}, err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return board.StageView{}, fmt.Errorf("commit update stage: %w", err)
 	}
@@ -159,11 +176,14 @@ func (r *BoardRepository) DeleteStage(ctx context.Context, stageID int64) error 
 	}
 	defer tx.Rollback()
 
-	var boardID int64
+	var (
+		boardID   int64
+		stageName string
+	)
 	err = tx.QueryRowContext(ctx, `
-SELECT s.board_id FROM stage AS s
+SELECT s.board_id, s.stage_name FROM stage AS s
 JOIN board AS b ON b.id = s.board_id AND b.deleted_at IS NULL
-WHERE s.id = ?`, stageID).Scan(&boardID)
+WHERE s.id = ?`, stageID).Scan(&boardID, &stageName)
 	if errors.Is(err, sql.ErrNoRows) {
 		return board.ErrStageNotFound
 	}
@@ -210,6 +230,13 @@ WHERE s.id = ?`, stageID).Scan(&boardID)
 		return err
 	}
 	if err := renumberStages(ctx, tx, boardID, ordered); err != nil {
+		return err
+	}
+
+	if err := logAction(ctx, tx, boardID, nil, nil, board.ActionStageDeleted, map[string]any{
+		"stage_id":   stageID,
+		"stage_name": stageName,
+	}); err != nil {
 		return err
 	}
 

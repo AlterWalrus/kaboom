@@ -23,6 +23,7 @@ type Tasks struct {
 	create *application.CreateTask
 	get    *application.GetTask
 	update *application.UpdateTask
+	move   *application.MoveTask
 	remove *application.DeleteTask
 }
 
@@ -31,9 +32,10 @@ func NewTasks(
 	create *application.CreateTask,
 	get *application.GetTask,
 	update *application.UpdateTask,
+	move *application.MoveTask,
 	remove *application.DeleteTask,
 ) *Tasks {
-	return &Tasks{create: create, get: get, update: update, remove: remove}
+	return &Tasks{create: create, get: get, update: update, move: move, remove: remove}
 }
 
 type createTaskRequest struct {
@@ -122,6 +124,11 @@ func (h *Tasks) Get(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, newTaskResponse(task))
 }
 
+type moveTaskRequest struct {
+	StageID  *int64 `json:"stage_id"`
+	Position *int   `json:"position"`
+}
+
 type updateTaskRequest struct {
 	Title       *string         `json:"title"`
 	Description *string         `json:"description"`
@@ -197,6 +204,48 @@ func (h *Tasks) Update(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		log.Printf("update task %d: %v", taskID, err)
+		RespondError(w, http.StatusInternalServerError, CodeInternalError, nil)
+		return
+	}
+
+	respondJSON(w, http.StatusOK, newTaskResponse(task))
+}
+
+// Move answers POST /tasks/{id}/move. The stage must belong to the task's
+// board; the WIP check only applies when the stage actually changes.
+func (h *Tasks) Move(w http.ResponseWriter, r *http.Request) {
+	taskID, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+
+	var req moveTaskRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+
+	if req.StageID == nil {
+		respondField(w, "stage_id", "required")
+		return
+	}
+	if *req.StageID <= 0 {
+		respondField(w, "stage_id", "negative")
+		return
+	}
+	if !validatePosition(w, req.Position) {
+		return
+	}
+
+	task, err := h.move.Execute(r.Context(), application.MoveTaskInput{
+		TaskID:   taskID,
+		StageID:  *req.StageID,
+		Position: req.Position,
+	})
+	if err != nil {
+		if respondDomainError(w, err, errorIDs{TaskID: taskID, StageID: *req.StageID}) {
+			return
+		}
+		log.Printf("move task %d to stage %d: %v", taskID, *req.StageID, err)
 		RespondError(w, http.StatusInternalServerError, CodeInternalError, nil)
 		return
 	}

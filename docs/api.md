@@ -21,12 +21,12 @@ business rule that v1 implements.
 | Ids | JSON numbers, never strings |
 | Dates | RFC 3339, UTC, second precision: `"2026-11-15T08:00:00Z"` |
 | Booleans | `true` / `false` |
-| Null | Only `assignee`, `cycle_time.average_hours` and `completion.average_percentage` can be `null` |
-| Unknown request fields | Ignored, except `stage_id` on `PUT /tasks/{id}` which is rejected (see §6) |
+| Null | Only `assignee`, `user`, `task_id`, `from_stage`, `cycle_time.average_hours` and `completion.average_percentage` can be `null` |
+| Unknown request fields | Ignored, except `stage_id` on `PUT /tasks/{id}` which is rejected (see §8) |
 | Partial `PUT` | Only the fields present change. Absent = untouched. Explicit `null` clears a nullable field |
-| Pagination | None. `GET /boards` and `GET /users` return everything |
+| Pagination | None. `GET /boards`, `GET /users`, `GET /boards/{id}/movements`, `GET /tasks/{id}/movements` and `GET /boards/{id}/activity` return everything |
 | Positions | Density invariant: tasks in a stage and stages in a board are always `0..n-1` with no gaps |
-| Delete style | Boards and tasks are **soft deleted** and vanish from every read. Stages and labels are hard deleted under the rules in §8 |
+| Delete style | Boards and tasks are **soft deleted** and vanish from every read. Stages and labels are hard deleted under the rules in §6 and §7 |
 | Server-owned fields | `id`, `board_id`, `created_at`, `updated_at`, `task_count`, `stage_count`, and computed `position` values. Clients never send them |
 
 `null` is only meaningful for a nullable field (`assignee`). Sending `null` for
@@ -48,7 +48,7 @@ as if the field were absent, so it never clears anything.
 | `500 Internal Server Error` | Unexpected failure |
 
 There is no `403` in v1: every authenticated user can read and write every
-board (see §9).
+board (see §14).
 
 ### Endpoint index
 
@@ -77,6 +77,9 @@ board (see §9).
 | `POST` | `/tasks/{id}/move` | yes |
 | `PUT` | `/tasks/{id}/labels` | yes |
 | `DELETE` | `/tasks/{id}` | yes |
+| `GET` | `/boards/{id}/movements` | yes |
+| `GET` | `/tasks/{id}/movements` | yes |
+| `GET` | `/boards/{id}/activity` | yes |
 | `GET` | `/boards/{id}/metrics` | yes |
 | `GET` | `/health` | no |
 | `GET` | `/health/db` | no |
@@ -198,7 +201,7 @@ the assignee dropdown.
 ]
 ```
 
-`email` is included because the frontend builds Gravatar URLs from it (§10).
+`email` is included because the frontend builds Gravatar URLs from it (§13).
 `password_hash` is never exposed by any endpoint.
 
 ---
@@ -371,7 +374,7 @@ Errors: `400 validation_error`, `404 board_not_found`.
 
 ### `PUT /boards/{id}/stages/order`
 
-Auth: yes. Reorders the columns of a board in one shot.
+Auth: yes. Reorders the stages of a board in one shot.
 
 ```json
 { "stage_ids": [4, 1, 3, 2] }
@@ -545,7 +548,7 @@ Auth: yes. Creates a task in the stage; the board is derived from the stage.
 | `label_ids` | optional, every id must belong to the task's board |
 | `position` | optional; omitted = append to the end of the stage |
 
-`position` is clamped to the column length, so `99` in a three task stage lands
+`position` is clamped to the number of tasks, so `99` in a three task stage lands
 at the end. Duplicate `label_ids` are linked once.
 
 `201 Created` — task object with the final `position`.
@@ -603,7 +606,8 @@ Behaviour:
   movement is recorded with the current user, the source stage and the target
   stage.
 - **Same stage:** pure reorder. The WIP check is skipped, because the task is
-  already counted in that stage.
+  already counted in that stage. Without `position` it is a no-op: the stage
+  order is untouched.
 - Both stages have their positions renumbered to `0..n-1` afterwards.
 
 `200 OK` — task object with its new `stage_id` and `position`.
@@ -651,7 +655,112 @@ Errors: `404 task_not_found`.
 
 ---
 
-## 9. Metrics
+## 9. History and activity
+
+Two read-only views of what already happened on a board. Neither takes filters
+or pagination in v1: the whole list arrives, newest first, and the frontend
+decides what to show.
+
+The **movement** endpoints only describe live tasks: a soft-deleted task takes
+its movements out of the lists, while the rows stay in the database for cycle
+time and for the stage deletion guard. The **activity log** is a historical
+record and keeps the entries of tasks deleted later — `task_id` still points at
+the soft-deleted row and the payload keeps the title.
+
+Nothing here is written directly: `POST /tasks/{id}/move` appends the movement,
+and every write endpoint appends its own activity entry.
+
+### Movement object
+
+```json
+{
+  "id": 12,
+  "task_id": 7,
+  "task_title": "Diseñar el tablero",
+  "from_stage": { "id": 1, "stage_name": "Backlog" },
+  "to_stage": { "id": 2, "stage_name": "En Progreso" },
+  "user": null,
+  "moved_at": "2026-11-15T10:00:00Z"
+}
+```
+
+| Field | Notes |
+|---|---|
+| `task_title` | copied from the task, so the feed renders without a second lookup |
+| `from_stage` | `null` only for rows written outside the API; the move endpoint always knows the source |
+| `to_stage` | always present |
+| `user` | `null` until authentication ships; then `{ "id", "user_name" }` |
+| `moved_at` | when the change happened |
+
+### `GET /boards/{id}/movements`
+
+Auth: yes. `200 OK` — array of movement objects for every live task of the
+board, newest first (`moved_at DESC`, `id DESC`). A task currently in its
+original stage contributes no row.
+
+Errors: `404 board_not_found`.
+
+### `GET /tasks/{id}/movements`
+
+Auth: yes. `200 OK` — array of movement objects for one task, newest first. A
+task that never changed stage returns `[]`.
+
+Errors: `404 task_not_found` (also for soft-deleted tasks and tasks of deleted
+boards).
+
+### Activity object
+
+```json
+{
+  "id": 42,
+  "board_id": 1,
+  "task_id": 7,
+  "user": null,
+  "action_type": "task_moved",
+  "payload": { "from_stage_id": 1, "to_stage_id": 2, "position": 0 },
+  "created_at": "2026-11-15T10:00:00Z"
+}
+```
+
+`task_id` is `null` for board and stage actions. `payload` is the JSON object
+stored with the action, so it differs per `action_type`:
+
+| `action_type` | `payload` |
+|---|---|
+| `board_created` | `{ "board_name": "Sprint 1" }` |
+| `board_updated` | the fields sent, e.g. `{ "description": "Nueva descripción" }` |
+| `stage_created` | `{ "stage_id", "stage_name", "position", "wip_limit" }` |
+| `stage_updated` | `{ "stage_id", "stage_name", "wip_limit" }` |
+| `stage_deleted` | `{ "stage_id", "stage_name" }` |
+| `task_created` | `{ "stage_id", "title", "position" }` |
+| `task_updated` | `{ "fields": ["title", "priority_id"] }` |
+| `task_moved` | `{ "from_stage_id", "to_stage_id", "position" }` |
+| `task_assigned` | `{ "assignee_id": 3 }`, `null` for unassignment |
+| `task_deleted` | `{ "stage_id", "title" }` |
+| `label_added`, `label_removed` | written by the labels slice |
+
+### `GET /boards/{id}/activity`
+
+Auth: yes. `200 OK` — array of activity objects for the board, newest first
+(`created_at DESC`, `id DESC`).
+
+Errors: `404 board_not_found`.
+
+Rules the backend keeps:
+
+- The entry is written in the **same transaction** as the change it describes,
+  so the feed can never disagree with the board.
+- `PUT /tasks/{id}` with only an assignment writes `task_assigned`; any other
+  edited field writes `task_updated`. A request that changes both writes two
+  entries. A request that changes nothing writes none.
+- Reordering stages writes no entry (the stage rows themselves do not change).
+- Deleting a board writes no entry: the board is unreachable afterwards.
+- `user` is `null` in v1 because there is no authenticated user yet; the columns
+  and the JSON shape are final.
+
+---
+
+## 10. Metrics
 
 ### `GET /boards/{id}/metrics`
 
@@ -729,7 +838,7 @@ Errors: `404 board_not_found`.
 
 ---
 
-## 10. Errors
+## 11. Errors
 
 Every error uses the same envelope:
 
@@ -784,7 +893,7 @@ instead of parsing `message`.
 
 ---
 
-## 11. Business rules
+## 12. Business rules
 
 1. **WIP limit** — `wip_limit = 0` means unlimited. When `wip_limit > 0`:
    - moving a task into the stage is rejected with `409` if
@@ -806,10 +915,13 @@ instead of parsing `message`.
    never move a task into another board's stage (`400 stage_not_in_board`).
 6. **Last stage = Done** — the backend never decides what "done" means. It sends
    `position` and the highest position is whatever the team drew last.
+7. **History is append-only** — movements and activity entries are never updated
+   or deleted by the API. A stage that a movement references cannot be deleted
+   (`409 stage_in_use`), which is what keeps the log readable.
 
 ---
 
-## 12. Notes for the frontend
+## 13. Notes for the frontend
 
 **Auth flow.** `POST /auth/login`, keep the token, then `GET /auth/me` on boot.
 A `401` on any request means the token is missing or expired: wipe it and go back
@@ -823,10 +935,10 @@ different port works unchanged.
 
 | Gesture | Request |
 |---|---|
-| Move a card to another column | `POST /tasks/{id}/move` with `{"stage_id": 2}` |
-| Drop a card at an index | `POST /tasks/{id}/move` with `{"stage_id": 2, "position": 1}` |
-| Reorder inside a column | `POST /tasks/{id}/move` with `{"stage_id": <same>, "position": 1}` |
-| Move a whole column | `PUT /boards/{id}/stages/order` with the full `stage_ids` array |
+| Move a task to another stage | `POST /tasks/{id}/move` with `{"stage_id": 2}` |
+| Drop a task at an index | `POST /tasks/{id}/move` with `{"stage_id": 2, "position": 1}` |
+| Reorder inside a stage | `POST /tasks/{id}/move` with `{"stage_id": <same>, "position": 1}` |
+| Move a whole stage | `PUT /boards/{id}/stages/order` with the full `stage_ids` array |
 
 Optimistic UI is safe as long as you revert on `409 wip_limit_reached`. The
 response carries the final `position`, so the local state can be corrected
@@ -843,7 +955,7 @@ https://www.gravatar.com/avatar/<hash>?d=identicon&s=64
 the UI never shows a broken image. Hash once per user and cache it.
 
 **WIP feedback.** Compare `stage.task_count` with `stage.wip_limit` from the
-board payload to grey out a column while dragging; the same numbers arrive as
+board payload to grey out a stage while dragging; the same numbers arrive as
 `wip_status` in the metrics endpoint.
 
 **Spanish strings.** Social/domain labels (`Baja`, `Media`, `Alta`, `Crítica`,
@@ -851,12 +963,19 @@ error messages) arrive in Spanish and are rendered as-is. Codes
 (`wip_status`, error `code`) are English on purpose: use them for logic and
 translate in the UI.
 
+**History.** `GET /boards/{id}/movements` is the timeline (who moved what,
+where); `GET /boards/{id}/activity` is the feed (everything that happened,
+including edits and deletions). Both arrive newest first and complete, so a
+board screen can render them without paging. Refetch after a write: the
+responses of the write endpoints do not carry the new entries.
+
 ---
 
-## 13. Deferred (not in v1)
+## 14. Deferred (not in v1)
 
-- **Activity feed.** The `action_log` table exists and is written by nothing
-  yet; no `GET /boards/{id}/activity` in v1.
+- **Activity feed.** `GET /boards/{id}/activity` exists and is populated by the
+  write endpoints, but it has no filters, pagination or read state. Real-time
+  delivery is below.
 - **Real-time updates.** WebSockets. The REST contract does not change when it
   lands: the server would push a "board changed" event and clients refetch
   `GET /boards/{id}`.
@@ -870,7 +989,7 @@ translate in the UI.
 
 ---
 
-## 14. Smoke test
+## 15. Smoke test
 
 Against a fresh database (`./scripts/db-reset.sh`):
 
@@ -894,5 +1013,7 @@ curl -s -X POST $B/tasks/1/move -H "$AUTH" -H 'Content-Type: application/json' \
   -d '{"stage_id":2}'                                    # -> 200, at limit now
 curl -s -X POST $B/stages/2/tasks -H "$AUTH" -H 'Content-Type: application/json' \
   -d '{"title":"Segunda tarea"}'                         # -> 409 wip_limit_reached
+curl -s $B/boards/1/movements -H "$AUTH"                 # -> the move above
+curl -s $B/boards/1/activity -H "$AUTH"                  # -> the whole feed
 curl -s $B/boards/1/metrics -H "$AUTH"
 ```

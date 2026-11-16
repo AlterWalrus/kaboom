@@ -61,16 +61,23 @@ func run() error {
 		application.NewCreateTask(boardRepository),
 		application.NewGetTask(boardRepository),
 		application.NewUpdateTask(boardRepository),
+		application.NewMoveTask(boardRepository),
 		application.NewDeleteTask(boardRepository),
+	)
+	history := handlers.NewHistory(
+		application.NewListBoardMovements(boardRepository),
+		application.NewListTaskMovements(boardRepository),
+		application.NewListActivity(boardRepository),
 	)
 
 	srv := &http.Server{
 		Addr: ":" + cfg.AppPort,
 		Handler: apihttp.NewRouter(apihttp.Dependencies{
-			DB:     db,
-			Boards: boards,
-			Stages: stages,
-			Tasks:  tasks,
+			DB:      db,
+			Boards:  boards,
+			Stages:  stages,
+			Tasks:   tasks,
+			History: history,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

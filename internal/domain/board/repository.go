@@ -37,6 +37,12 @@ type Repository interface {
 	// part of the patch: that is MoveTask's job.
 	UpdateTask(ctx context.Context, taskID int64, patch TaskPatch) (Task, error)
 
+	// MoveTask moves a task to another stage of the same board, or reorders it
+	// inside its current stage when the target is the current one. The WIP check
+	// on the target, both renumbers and the movement record happen in one
+	// transaction.
+	MoveTask(ctx context.Context, taskID, stageID int64, position *int, userID *int64) (Task, error)
+
 	// DeleteTask soft deletes a task and keeps the remaining positions dense.
 	DeleteTask(ctx context.Context, taskID int64) error
 
@@ -69,4 +75,14 @@ type Repository interface {
 	// ReorderStages rewrites positions to match the given order and returns the
 	// stages in their new order.
 	ReorderStages(ctx context.Context, boardID int64, stageIDs []int64) ([]StageView, error)
+
+	// ListMovements returns every stage change of the board's live tasks, newest
+	// first.
+	ListMovements(ctx context.Context, boardID int64) ([]Movement, error)
+
+	// ListTaskMovements returns the stage changes of one live task, newest first.
+	ListTaskMovements(ctx context.Context, taskID int64) ([]Movement, error)
+
+	// ListActivity returns the board's action log, newest first.
+	ListActivity(ctx context.Context, boardID int64) ([]Activity, error)
 }

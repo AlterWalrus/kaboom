@@ -49,6 +49,16 @@ func (e *WipLimitReachedError) Error() string {
 	return fmt.Sprintf("stage %d reached its wip limit of %d with %d tasks", e.StageID, e.Limit, e.Current)
 }
 
+// StageNotInBoardError reports a move to a stage of another board. The task
+// can only travel inside its own board.
+type StageNotInBoardError struct {
+	StageID int64
+}
+
+func (e *StageNotInBoardError) Error() string {
+	return fmt.Sprintf("stage %d does not belong to the task's board", e.StageID)
+}
+
 // LabelNotInBoardError reports label ids that do not belong to the task's
 // board, so the request cannot be trusted.
 type LabelNotInBoardError struct {

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"kanban-dashboard/internal/domain/board"
@@ -43,6 +44,12 @@ ORDER BY position, id`
 
 	setTaskPositionSQL = "UPDATE task SET position = ? WHERE id = ?"
 	softDeleteTaskSQL  = "UPDATE task SET deleted_at = CURRENT_TIMESTAMP(6) WHERE id = ? AND deleted_at IS NULL"
+	moveTaskStageSQL   = "UPDATE task SET stage_id = ? WHERE id = ? AND deleted_at IS NULL"
+	lockTaskSQL        = "SELECT stage_id FROM task WHERE id = ? AND deleted_at IS NULL FOR UPDATE"
+
+	insertMovementSQL = `
+INSERT INTO task_movement (task_id, user_id, from_stage_id, to_stage_id)
+VALUES (?, ?, ?, ?)`
 
 	findPrioritySQL = "SELECT id, priority_name, level, color FROM priority WHERE id = ?"
 	findAssigneeSQL = "SELECT id, user_name FROM `user` WHERE id = ?"
@@ -77,7 +84,7 @@ func (r *BoardRepository) CreateTask(ctx context.Context, task board.Task, posit
 	}
 	defer tx.Rollback()
 
-	limit, err := lockStage(ctx, tx, task.StageID)
+	_, limit, err := lockStage(ctx, tx, task.StageID)
 	if err != nil {
 		return board.Task{}, err
 	}
@@ -131,6 +138,14 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		}
 	}
 
+	if err := logAction(ctx, tx, task.BoardID, &id, nil, board.ActionTaskCreated, map[string]any{
+		"stage_id": task.StageID,
+		"title":    task.Title,
+		"position": index,
+	}); err != nil {
+		return board.Task{}, err
+	}
+
 	created, err := findTask(ctx, tx, id)
 	if err != nil {
 		return board.Task{}, fmt.Errorf("read created task %d: %w", id, err)
@@ -151,14 +166,14 @@ func (r *BoardRepository) UpdateTask(ctx context.Context, taskID int64, patch bo
 	}
 	defer tx.Rollback()
 
-	stageID, err := taskStage(ctx, tx, taskID)
+	stageID, _, _, err := taskContext(ctx, tx, taskID)
 	if err != nil {
 		return board.Task{}, err
 	}
 
 	// Locking the stage before touching positions keeps two concurrent reorders
-	// of the same column from producing a duplicate index.
-	if _, err := lockStage(ctx, tx, stageID); err != nil {
+	// of the same stage from producing a duplicate index.
+	if _, _, err := lockStage(ctx, tx, stageID); err != nil {
 		return board.Task{}, err
 	}
 
@@ -225,10 +240,188 @@ func (r *BoardRepository) UpdateTask(ctx context.Context, taskID int64, patch bo
 		return board.Task{}, fmt.Errorf("read updated task %d: %w", taskID, err)
 	}
 
+	if err := logTaskUpdate(ctx, tx, updated, patch); err != nil {
+		return board.Task{}, err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return board.Task{}, fmt.Errorf("commit update task %d: %w", taskID, err)
 	}
 	return updated, nil
+}
+
+// logTaskUpdate records an edit. Assignments get their own action type because
+// the feed calls them out; every other field shares task_updated.
+func logTaskUpdate(ctx context.Context, tx *sql.Tx, task board.Task, patch board.TaskPatch) error {
+	if patch.Unassign || patch.AssigneeID != nil {
+		var assignee any
+		if patch.AssigneeID != nil {
+			assignee = *patch.AssigneeID
+		}
+		if err := logAction(ctx, tx, task.BoardID, &task.ID, nil, board.ActionTaskAssigned, map[string]any{
+			"assignee_id": assignee,
+		}); err != nil {
+			return err
+		}
+	}
+
+	fields := make([]string, 0, 4)
+	if patch.Title != nil {
+		fields = append(fields, "title")
+	}
+	if patch.Description != nil {
+		fields = append(fields, "description")
+	}
+	if patch.PriorityID != nil {
+		fields = append(fields, "priority_id")
+	}
+	if patch.Position != nil {
+		fields = append(fields, "position")
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+
+	return logAction(ctx, tx, task.BoardID, &task.ID, nil, board.ActionTaskUpdated, map[string]any{
+		"fields": fields,
+	})
+}
+
+// MoveTask moves a task to another stage of the same board, or reorders it
+// inside its current stage.
+//
+// Stage rows are locked before the task row, the same order every other write
+// path uses, so a create in the source stage and a move cannot deadlock. The
+// task's stage is read before the locks are taken, so it can be stale by the
+// time the locks are held; that rare case is retried with fresh data.
+func (r *BoardRepository) MoveTask(ctx context.Context, taskID, stageID int64, position *int, userID *int64) (board.Task, error) {
+	const attempts = 3
+
+	for attempt := 1; ; attempt++ {
+		task, err := r.moveTask(ctx, taskID, stageID, position, userID)
+		if !errors.Is(err, errStageChanged) || attempt == attempts {
+			return task, err
+		}
+	}
+}
+
+// errStageChanged signals a stale source stage read inside a move, which is
+// safe to retry because the transaction has been rolled back.
+var errStageChanged = errors.New("task stage changed during move")
+
+func (r *BoardRepository) moveTask(ctx context.Context, taskID, stageID int64, position *int, userID *int64) (board.Task, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return board.Task{}, fmt.Errorf("begin move task %d: %w", taskID, err)
+	}
+	defer tx.Rollback()
+
+	sourceStage, _, _, err := taskContext(ctx, tx, taskID)
+	if err != nil {
+		return board.Task{}, err
+	}
+
+	stages, err := lockStages(ctx, tx, sourceStage, stageID)
+	if err != nil {
+		return board.Task{}, err
+	}
+
+	boardID := stages[sourceStage].boardID
+	if stages[stageID].boardID != boardID {
+		return board.Task{}, &board.StageNotInBoardError{StageID: stageID}
+	}
+
+	// Holding the source stage lock no other transaction can move the task, so
+	// this read is the one that counts.
+	current, err := lockTaskStage(ctx, tx, taskID)
+	if err != nil {
+		return board.Task{}, err
+	}
+	if current != sourceStage {
+		return board.Task{}, errStageChanged
+	}
+
+	changed := stageID != sourceStage
+	if !changed && position == nil {
+		// The task is already in the requested stage and no index was asked
+		// for: rewriting the stage would move the task for no reason.
+		return finishMove(ctx, tx, taskID)
+	}
+
+	targetIDs, err := taskIDs(ctx, tx, stageID, true)
+	if err != nil {
+		return board.Task{}, err
+	}
+
+	// The target without the task: it is already there on a same-stage
+	// reorder, and absent from it on a real move.
+	targetTasks := make([]int64, 0, len(targetIDs)+1)
+	for _, id := range targetIDs {
+		if id != taskID {
+			targetTasks = append(targetTasks, id)
+		}
+	}
+
+	limit := stages[stageID].wipLimit
+	if changed && limit > 0 && len(targetTasks) >= limit {
+		return board.Task{}, &board.WipLimitReachedError{
+			StageID: stageID,
+			Limit:   limit,
+			Current: len(targetTasks),
+		}
+	}
+
+	index := len(targetTasks)
+	if position != nil {
+		index = board.ClampPosition(*position, len(targetTasks))
+	}
+
+	if changed {
+		if _, err := tx.ExecContext(ctx, moveTaskStageSQL, stageID, taskID); err != nil {
+			return board.Task{}, fmt.Errorf("move task %d to stage %d: %w", taskID, stageID, err)
+		}
+		if _, err := tx.ExecContext(ctx, insertMovementSQL,
+			taskID, optionalID(userID), sourceStage, stageID); err != nil {
+			return board.Task{}, fmt.Errorf("record movement of task %d: %w", taskID, err)
+		}
+		if err := logAction(ctx, tx, boardID, &taskID, userID, board.ActionTaskMoved, map[string]any{
+			"from_stage_id": sourceStage,
+			"to_stage_id":   stageID,
+			"position":      index,
+		}); err != nil {
+			return board.Task{}, err
+		}
+	}
+
+	if err := renumberTasks(ctx, tx, insertAt(targetTasks, taskID, index)); err != nil {
+		return board.Task{}, err
+	}
+
+	if changed {
+		sourceIDs, err := taskIDs(ctx, tx, sourceStage, true)
+		if err != nil {
+			return board.Task{}, err
+		}
+		if err := renumberTasks(ctx, tx, sourceIDs); err != nil {
+			return board.Task{}, err
+		}
+	}
+
+	return finishMove(ctx, tx, taskID)
+}
+
+// finishMove reads the task and commits, which is what every successful move
+// returns.
+func finishMove(ctx context.Context, tx *sql.Tx, taskID int64) (board.Task, error) {
+	task, err := findTask(ctx, tx, taskID)
+	if err != nil {
+		return board.Task{}, fmt.Errorf("read moved task %d: %w", taskID, err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return board.Task{}, fmt.Errorf("commit move task %d: %w", taskID, err)
+	}
+	return task, nil
 }
 
 // DeleteTask soft deletes a task and renumbers what is left in its stage.
@@ -239,12 +432,12 @@ func (r *BoardRepository) DeleteTask(ctx context.Context, taskID int64) error {
 	}
 	defer tx.Rollback()
 
-	stageID, err := taskStage(ctx, tx, taskID)
+	stageID, boardID, title, err := taskContext(ctx, tx, taskID)
 	if err != nil {
 		return err
 	}
 
-	if _, err := lockStage(ctx, tx, stageID); err != nil {
+	if _, _, err := lockStage(ctx, tx, stageID); err != nil {
 		return err
 	}
 
@@ -266,6 +459,13 @@ func (r *BoardRepository) DeleteTask(ctx context.Context, taskID int64) error {
 		return err
 	}
 	if err := renumberTasks(ctx, tx, remaining); err != nil {
+		return err
+	}
+
+	if err := logAction(ctx, tx, boardID, &taskID, nil, board.ActionTaskDeleted, map[string]any{
+		"stage_id": stageID,
+		"title":    title,
+	}); err != nil {
 		return err
 	}
 
@@ -377,27 +577,26 @@ func taskLabels(ctx context.Context, q querier, taskID int64) ([]board.Label, er
 	return labels, nil
 }
 
-// taskStage returns the stage of a live task whose board is also live.
-func taskStage(ctx context.Context, tx *sql.Tx, taskID int64) (int64, error) {
-	var stageID int64
-
-	err := tx.QueryRowContext(ctx, `
-SELECT t.stage_id
+// taskContext returns the stage, board and title of a live task whose board is
+// also live.
+func taskContext(ctx context.Context, tx *sql.Tx, taskID int64) (stageID, boardID int64, title string, err error) {
+	err = tx.QueryRowContext(ctx, `
+SELECT t.stage_id, t.board_id, t.title
 FROM task AS t
 JOIN board AS b ON b.id = t.board_id AND b.deleted_at IS NULL
-WHERE t.id = ? AND t.deleted_at IS NULL`, taskID).Scan(&stageID)
+WHERE t.id = ? AND t.deleted_at IS NULL`, taskID).Scan(&stageID, &boardID, &title)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, board.ErrTaskNotFound
+		return 0, 0, "", board.ErrTaskNotFound
 	}
 	if err != nil {
-		return 0, fmt.Errorf("find stage of task %d: %w", taskID, err)
+		return 0, 0, "", fmt.Errorf("find context of task %d: %w", taskID, err)
 	}
 
-	return stageID, nil
+	return stageID, boardID, title, nil
 }
 
-// lockStage locks a stage of a live board and returns its WIP limit.
-func lockStage(ctx context.Context, tx *sql.Tx, stageID int64) (int, error) {
+// lockStage locks a stage of a live board and returns its board and WIP limit.
+func lockStage(ctx context.Context, tx *sql.Tx, stageID int64) (int64, int, error) {
 	var (
 		boardID  int64
 		wipLimit int
@@ -405,22 +604,78 @@ func lockStage(ctx context.Context, tx *sql.Tx, stageID int64) (int, error) {
 
 	err := tx.QueryRowContext(ctx, lockStageSQL, stageID).Scan(&boardID, &wipLimit)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, board.ErrStageNotFound
+		return 0, 0, board.ErrStageNotFound
 	}
 	if err != nil {
-		return 0, fmt.Errorf("lock stage %d: %w", stageID, err)
+		return 0, 0, fmt.Errorf("lock stage %d: %w", stageID, err)
 	}
 
 	var found int
 	err = tx.QueryRowContext(ctx, liveBoardSQL, boardID).Scan(&found)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, board.ErrStageNotFound
+		return 0, 0, board.ErrStageNotFound
 	}
 	if err != nil {
-		return 0, fmt.Errorf("check board %d: %w", boardID, err)
+		return 0, 0, fmt.Errorf("check board %d: %w", boardID, err)
 	}
 
-	return wipLimit, nil
+	return boardID, wipLimit, nil
+}
+
+// lockedStage is what a stage lock reveals about its owner and capacity.
+type lockedStage struct {
+	boardID  int64
+	wipLimit int
+}
+
+// lockStages locks stages in ascending id order. Every writer takes stage locks
+// before touching task rows, and the id order keeps two moves that touch the
+// same pair of stages from deadlocking each other.
+func lockStages(ctx context.Context, tx *sql.Tx, stageIDs ...int64) (map[int64]lockedStage, error) {
+	ordered := make([]int64, 0, len(stageIDs))
+	seen := make(map[int64]struct{}, len(stageIDs))
+	for _, id := range stageIDs {
+		if _, duplicate := seen[id]; duplicate {
+			continue
+		}
+		seen[id] = struct{}{}
+		ordered = append(ordered, id)
+	}
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i] < ordered[j] })
+
+	locked := make(map[int64]lockedStage, len(ordered))
+	for _, id := range ordered {
+		boardID, wipLimit, err := lockStage(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		locked[id] = lockedStage{boardID: boardID, wipLimit: wipLimit}
+	}
+
+	return locked, nil
+}
+
+// lockTaskStage locks a task row and returns its current stage.
+func lockTaskStage(ctx context.Context, tx *sql.Tx, taskID int64) (int64, error) {
+	var stageID int64
+
+	err := tx.QueryRowContext(ctx, lockTaskSQL, taskID).Scan(&stageID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, board.ErrTaskNotFound
+	}
+	if err != nil {
+		return 0, fmt.Errorf("lock task %d: %w", taskID, err)
+	}
+
+	return stageID, nil
+}
+
+// optionalID turns an optional id into a driver value, NULL when absent.
+func optionalID(id *int64) any {
+	if id == nil {
+		return nil
+	}
+	return *id
 }
 
 // taskIDs returns the live task ids of a stage in order, optionally locking

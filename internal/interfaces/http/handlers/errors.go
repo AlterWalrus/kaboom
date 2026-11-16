@@ -21,6 +21,7 @@ const (
 	CodeUserNotFound      = "user_not_found"
 	CodeInvalidPriority   = "invalid_priority"
 	CodeLabelNotInBoard   = "label_not_in_board"
+	CodeStageNotInBoard   = "stage_not_in_board"
 	CodeUseMoveEndpoint   = "use_move_endpoint"
 	CodeWipLimitExceeded  = "wip_limit_exceeded"
 	CodeWipLimitReached   = "wip_limit_reached"
@@ -40,6 +41,7 @@ var errorMessages = map[string]string{
 	CodeUserNotFound:      "El usuario no existe.",
 	CodeInvalidPriority:   "La prioridad no existe.",
 	CodeLabelNotInBoard:   "Alguna etiqueta no pertenece al tablero.",
+	CodeStageNotInBoard:   "La etapa no pertenece al tablero de la tarea.",
 	CodeUseMoveEndpoint:   "Para cambiar de etapa use el endpoint de movimiento.",
 	CodeWipLimitExceeded:  "El límite WIP no puede ser menor que las tareas actuales de la etapa.",
 	CodeWipLimitReached:   "La etapa alcanzó su límite WIP.",
@@ -109,6 +111,14 @@ func respondDomainError(w http.ResponseWriter, err error, ids errorIDs) bool {
 	if errors.As(err, &label) {
 		RespondError(w, http.StatusBadRequest, CodeLabelNotInBoard, map[string]any{
 			"label_ids": label.IDs,
+		})
+		return true
+	}
+
+	var otherStage *board.StageNotInBoardError
+	if errors.As(err, &otherStage) {
+		RespondError(w, http.StatusBadRequest, CodeStageNotInBoard, map[string]any{
+			"stage_id": otherStage.StageID,
 		})
 		return true
 	}

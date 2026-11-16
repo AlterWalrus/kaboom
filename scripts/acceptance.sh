@@ -15,7 +15,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 BASE_URL=${BASE_URL:-http://localhost:8080}
-SECTIONS=${SECTIONS:-boards boardwrite stages tasks routing layering}
+SECTIONS=${SECTIONS:-boards boardwrite stages tasks move history routing layering}
 
 TMP=$(mktemp)
 trap 'rm -f "$TMP"' EXIT INT TERM
@@ -435,7 +435,7 @@ section_tasks() {
     zero=$(j '.id')
 
     call GET "/boards/$task_board"
-    check 'inserting at 0 shifts the whole column' 'Cero,Primera,Segunda' \
+    check 'inserting at 0 shifts the whole stage' 'Cero,Primera,Segunda' \
         "$(j '[.tasks[].title] | join(",")')"
     check 'positions stay dense after an insert' '0,1,2' "$(j '[.tasks[].position] | join(",")')"
     check 'the stage task_count follows' 3 "$(j '.stages[0].task_count')"
@@ -508,7 +508,7 @@ section_tasks() {
     call PUT "/tasks/$first" '{"position":0}'
     check 'position 0 moves the task to the front' 0 "$(j '.position')"
     call GET "/boards/$task_board"
-    check 'the column reflects the reorder' 'Primera v2,Cero,Segunda' \
+    check 'the stage reflects the reorder' 'Primera v2,Cero,Segunda' \
         "$(j "[.tasks[] | select(.stage_id == $todo) | .title] | join(\",\")")"
     check 'the reorder keeps positions dense' '0,1,2' \
         "$(j "[.tasks[] | select(.stage_id == $todo) | .position] | join(\",\")")"
@@ -542,6 +542,312 @@ section_tasks() {
     check 'tasks of a deleted board are unreachable' task_not_found "$(j '.error.code')"
     call POST "/stages/$todo/tasks" '{"title":"x"}'
     check 'a deleted board cannot receive tasks' stage_not_found "$(j '.error.code')"
+}
+
+# ---------------------------------------------------------------------------
+# move: stage changes, same-stage reorder, WIP and movement history
+# ---------------------------------------------------------------------------
+
+section_move() {
+    printf '\n== move ==\n'
+
+    call POST /boards '{"board_name":"Movimientos"}'
+    move_board=$(j '.id')
+    call POST "/boards/$move_board/stages" '{"stage_name":"Todo"}'
+    todo=$(j '.id')
+    call POST "/boards/$move_board/stages" '{"stage_name":"En curso","wip_limit":2}'
+    doing=$(j '.id')
+    call POST "/boards/$move_board/stages" '{"stage_name":"Hecho"}'
+    final=$(j '.id')
+
+    call POST "/stages/$todo/tasks" '{"title":"A"}'
+    a=$(j '.id')
+    call POST "/stages/$todo/tasks" '{"title":"B"}'
+    b=$(j '.id')
+    call POST "/stages/$todo/tasks" '{"title":"C"}'
+    c=$(j '.id')
+
+    # Forward move to a stage with capacity. No position: append.
+    call POST "/tasks/$a/move" "{\"stage_id\":$doing}"
+    check 'POST /tasks/{id}/move -> 200' 200 "$code"
+    check 'the task reports its new stage' "$doing" "$(j '.stage_id')"
+    check 'an omitted position appends' 0 "$(j '.position')"
+
+    call GET "/boards/$move_board"
+    check 'the source stage closes the gap' 'B,C' \
+        "$(j "[.tasks[] | select(.stage_id == $todo) | .title] | join(\",\")")"
+    check 'the source positions stay dense' '0,1' \
+        "$(j "[.tasks[] | select(.stage_id == $todo) | .position] | join(\",\")")"
+    check 'the target stage takes the task' 'A' \
+        "$(j "[.tasks[] | select(.stage_id == $doing) | .title] | join(\",\")")"
+    check 'the target stage counts the task' 1 \
+        "$(j ".stages[] | select(.id == $doing) | .task_count")"
+    check 'the source stage counts what is left' 2 \
+        "$(j ".stages[] | select(.id == $todo) | .task_count")"
+
+    check 'the move is recorded once' 1 \
+        "$(printf 'SELECT COUNT(*) FROM task_movement WHERE task_id = %s;' "$a" | sql)"
+    check 'the movement keeps both stages and no user' "$todo|$doing|NULL" \
+        "$(printf "SELECT CONCAT_WS('|', from_stage_id, to_stage_id, IF(user_id IS NULL,'NULL',user_id)) FROM task_movement WHERE task_id = %s;" "$a" | sql)"
+
+    # Insert at the head of the target stage.
+    call POST "/tasks/$b/move" "{\"stage_id\":$doing,\"position\":0}"
+    check 'a move can pick the target position' 0 "$(j '.position')"
+    call GET "/boards/$move_board"
+    check 'the target stage respects the position' 'B,A' \
+        "$(j "[.tasks[] | select(.stage_id == $doing) | .title] | join(\",\")")"
+
+    # The target is full: two tasks, wip_limit 2.
+    call POST "/tasks/$c/move" "{\"stage_id\":$doing}"
+    check 'a full target stage answers 409' 409 "$code"
+    check 'the conflict is wip_limit_reached' wip_limit_reached "$(j '.error.code')"
+    check 'the conflict reports the limit' 2 "$(j '.error.details.limit')"
+    check 'the conflict reports the current count' 2 "$(j '.error.details.current')"
+    check 'the refused move records nothing' 0 \
+        "$(printf 'SELECT COUNT(*) FROM task_movement WHERE task_id = %s;' "$c" | sql)"
+    call GET "/tasks/$c"
+    check 'the refused move leaves the stage alone' "$todo" "$(j '.stage_id')"
+    check 'the refused move leaves the position alone' 0 "$(j '.position')"
+
+    # Reorder inside the full stage: the task is already counted, so no WIP.
+    call POST "/tasks/$b/move" "{\"stage_id\":$doing,\"position\":1}"
+    check 'a same-stage reorder ignores the WIP limit' 200 "$code"
+    check 'the reorder reports the new position' 1 "$(j '.position')"
+    check 'a same-stage reorder records no movement' 1 \
+        "$(printf 'SELECT COUNT(*) FROM task_movement WHERE task_id = %s;' "$b" | sql)"
+    call GET "/boards/$move_board"
+    check 'the reordered stage is in order' 'A,B' \
+        "$(j "[.tasks[] | select(.stage_id == $doing) | .title] | join(\",\")")"
+    check 'the reordered positions are dense' '0,1' \
+        "$(j "[.tasks[] | select(.stage_id == $doing) | .position] | join(\",\")")"
+
+    # Same stage and no position: nothing to reorder, nothing to rewrite.
+    call POST "/tasks/$a/move" "{\"stage_id\":$doing}"
+    check 'a same-stage move without position is a 200' 200 "$code"
+    check 'it keeps the current position' 0 "$(j '.position')"
+    check 'it records no movement' 1 \
+        "$(printf 'SELECT COUNT(*) FROM task_movement WHERE task_id = %s;' "$a" | sql)"
+
+    # Rewriting the current position is a no-op, not an error nor a movement.
+    call POST "/tasks/$a/move" "{\"stage_id\":$doing,\"position\":0}"
+    check 'a no-op reorder is still a 200' 200 "$code"
+    check 'a no-op reorder records no movement' 1 \
+        "$(printf 'SELECT COUNT(*) FROM task_movement WHERE task_id = %s;' "$a" | sql)"
+
+    # Backwards moves are allowed: the log is a history, not a state machine.
+    call POST "/tasks/$a/move" "{\"stage_id\":$todo,\"position\":0}"
+    check 'a task can move backwards' 200 "$code"
+    check 'the backwards move lands in the source stage' "$todo" "$(j '.stage_id')"
+    check 'both moves are recorded' 2 \
+        "$(printf 'SELECT COUNT(*) FROM task_movement WHERE task_id = %s;' "$a" | sql)"
+    check 'the newest movement points backwards' "$doing|$todo" \
+        "$(printf "SELECT CONCAT_WS('|', from_stage_id, to_stage_id) FROM task_movement WHERE task_id = %s ORDER BY id DESC LIMIT 1;" "$a" | sql)"
+    call GET "/boards/$move_board"
+    check 'the backwards move lands at the requested index' 'A,C' \
+        "$(j "[.tasks[] | select(.stage_id == $todo) | .title] | join(\",\")")"
+
+    # Past the end: clamped, like a drag past the last task.
+    call POST "/tasks/$b/move" "{\"stage_id\":$todo,\"position\":99}"
+    check 'a position past the end is clamped' 2 "$(j '.position')"
+    call GET "/boards/$move_board"
+    check 'the clamped task is last in its stage' 'A,C,B' \
+        "$(j "[.tasks[] | select(.stage_id == $todo) | .title] | join(\",\")")"
+
+    # A stage without a limit (wip_limit 0) accepts any number of tasks.
+    call POST "/tasks/$c/move" "{\"stage_id\":$final}"
+    check 'a stage without a WIP limit accepts tasks' 200 "$code"
+    check 'the stage reports the new task' 1 \
+        "$(printf 'SELECT COUNT(*) FROM task WHERE stage_id = %s AND deleted_at IS NULL;' "$final" | sql)"
+
+    # Another board's stage is a bad request, not a 404: the stage exists.
+    call POST /boards '{"board_name":"Ajeno"}'
+    foreign_board=$(j '.id')
+    call POST "/boards/$foreign_board/stages" '{"stage_name":"Ajena"}'
+    foreign_stage=$(j '.id')
+    call POST "/tasks/$b/move" "{\"stage_id\":$foreign_stage}"
+    check 'a stage from another board is rejected' 400 "$code"
+    check 'the error is stage_not_in_board' stage_not_in_board "$(j '.error.code')"
+    check 'the error echoes the stage' "$foreign_stage" "$(j '.error.details.stage_id')"
+
+    call POST /tasks/999/move "{\"stage_id\":$todo}"
+    check 'moving an unknown task is a 404' task_not_found "$(j '.error.code')"
+
+    call POST "/tasks/$b/move" '{"stage_id":999}'
+    check 'moving to an unknown stage is a 404' stage_not_found "$(j '.error.code')"
+
+    call POST "/tasks/$b/move" '{}'
+    check 'a missing stage_id is rejected' 400 "$code"
+    check 'the missing stage reports its field' stage_id "$(j '.error.details.field')"
+    check 'the missing stage reports required' required "$(j '.error.details.reason')"
+
+    call POST "/tasks/$b/move" '{"stage_id":-1}'
+    check 'a negative stage_id is rejected' negative "$(j '.error.details.reason')"
+
+    call POST "/tasks/$b/move" "{\"stage_id\":$todo,\"position\":-1}"
+    check 'a negative position is rejected' negative "$(j '.error.details.reason')"
+
+    call POST "/tasks/$b/move" '{"stage_id":"dos"}'
+    check 'a non numeric stage_id is invalid json' invalid_json "$(j '.error.details.reason')"
+
+    # Soft-deleted boards take their tasks with them.
+    call DELETE "/boards/$move_board"
+    call POST "/tasks/$b/move" "{\"stage_id\":$todo}"
+    check 'a task of a deleted board cannot move' task_not_found "$(j '.error.code')"
+}
+
+# ---------------------------------------------------------------------------
+# history: movement lists and the board activity feed
+# ---------------------------------------------------------------------------
+
+section_history() {
+    printf '\n== history ==\n'
+
+    call POST /boards '{"board_name":"Historial","description":"inicio"}'
+    history_board=$(j '.id')
+
+    # Creating a board is the first entry of its own feed.
+    call GET "/boards/$history_board/activity"
+    check 'GET /boards/{id}/activity -> 200' 200 "$code"
+    check 'creating a board writes one entry' 1 "$(j 'length')"
+    check 'the entry is board_created' board_created "$(j '.[0].action_type')"
+    check 'a board action has no task' null "$(j '.[0].task_id')"
+    check 'a fresh log has no user' null "$(j '.[0].user')"
+    check 'the payload carries the name' 'Historial' "$(j '.[0].payload.board_name')"
+    check 'the payload is an object, not a string' object "$(j '.[0].payload | type')"
+    check 'the activity object exposes the documented keys' \
+        'action_type,board_id,created_at,id,payload,task_id,user' \
+        "$(j '.[0] | keys | join(",")')"
+
+    call POST "/boards/$history_board/stages" '{"stage_name":"Backlog"}'
+    backlog=$(j '.id')
+    call POST "/boards/$history_board/stages" '{"stage_name":"En curso","wip_limit":2}'
+    doing=$(j '.id')
+    call POST "/boards/$history_board/stages" '{"stage_name":"Listo"}'
+    listo=$(j '.id')
+
+    call POST "/stages/$backlog/tasks" '{"title":"Primera"}'
+    first=$(j '.id')
+    call POST "/stages/$backlog/tasks" '{"title":"Segunda"}'
+    second=$(j '.id')
+
+    call GET "/boards/$history_board/movements"
+    check 'GET /boards/{id}/movements -> 200' 200 "$code"
+    check 'a board without moves has no movements' '[]' "$(j -c '.')"
+
+    call GET "/tasks/$first/movements"
+    check 'GET /tasks/{id}/movements -> 200' 200 "$code"
+    check 'a task that never moved has no history' 0 "$(j 'length')"
+
+    call POST "/tasks/$first/move" "{\"stage_id\":$doing}"
+    call POST "/tasks/$second/move" "{\"stage_id\":$listo}"
+    call POST "/tasks/$first/move" "{\"stage_id\":$listo}"
+
+    call GET "/boards/$history_board/movements"
+    check 'the board history lists every move' 3 "$(j 'length')"
+    check 'the history is newest first' 'Primera,Segunda,Primera' \
+        "$(j '[.[].task_title] | join(",")')"
+    check 'the movement exposes the documented keys' \
+        'from_stage,id,moved_at,task_id,task_title,to_stage,user' \
+        "$(j '.[0] | keys | join(",")')"
+    check 'the source stage is expanded' 'En curso' "$(j '.[0].from_stage.stage_name')"
+    check 'the target stage is expanded' 'Listo' "$(j '.[0].to_stage.stage_name')"
+    check 'the stage object exposes id and name' 'id,stage_name' \
+        "$(j '.[0].to_stage | keys | join(",")')"
+    check 'the movement has no user yet' null "$(j '.[0].user')"
+
+    call GET "/tasks/$first/movements"
+    check 'the task history holds its own moves' 2 "$(j 'length')"
+    check 'the task history is newest first' 'Listo,En curso' \
+        "$(j '[.[].to_stage.stage_name] | join(",")')"
+
+    # The feed now holds board, stage, task and movement entries.
+    call GET "/boards/$history_board/activity"
+    check 'every stage creation is logged' 3 \
+        "$(j '[.[] | select(.action_type == "stage_created")] | length')"
+    check 'every task creation is logged' 2 \
+        "$(j '[.[] | select(.action_type == "task_created")] | length')"
+    check 'every move is logged' 3 \
+        "$(j '[.[] | select(.action_type == "task_moved")] | length')"
+    check 'the newest entry is the last move' task_moved "$(j '.[0].action_type')"
+    check 'the move entry keeps both stages' "$doing" \
+        "$(j '[.[] | select(.action_type == "task_moved")][0].payload.from_stage_id')"
+    check 'the move entry points at the task' "$first" \
+        "$(j '[.[] | select(.action_type == "task_moved")][0].task_id')"
+    check 'a task entry carries the stage' "$backlog" \
+        "$(j '[.[] | select(.action_type == "task_created")][0].payload.stage_id')"
+
+    # Edits, assignments and no-ops.
+    printf "INSERT INTO \`user\` (id, user_name, email, password_hash) VALUES (960,'carla','carla@example.com','x');" | sql
+
+    call PUT "/tasks/$second" '{"title":"Segunda v2"}'
+    call GET "/boards/$history_board/activity"
+    check 'an edit writes task_updated' task_updated "$(j '.[0].action_type')"
+    check 'the edit reports the changed field' 'title' "$(j '.[0].payload.fields | join(",")')"
+
+    call PUT "/tasks/$second" '{"assignee_id":960}'
+    call GET "/boards/$history_board/activity"
+    check 'an assignment writes task_assigned' task_assigned "$(j '.[0].action_type')"
+    check 'the assignment echoes the user' 960 "$(j '.[0].payload.assignee_id')"
+
+    call PUT "/tasks/$second" '{"assignee_id":null}'
+    call GET "/boards/$history_board/activity"
+    check 'an unassignment writes task_assigned' task_assigned "$(j '.[0].action_type')"
+    check 'the unassignment payload is null' null "$(j '.[0].payload.assignee_id')"
+
+    entries=$(j 'length')
+    call PUT "/tasks/$second" '{}'
+    call GET "/boards/$history_board/activity"
+    check 'an empty update writes nothing' "$entries" "$(j 'length')"
+
+    # Stage and board edits.
+    call PUT "/stages/$listo" '{"stage_name":"Hecho"}'
+    call GET "/boards/$history_board/activity"
+    check 'a stage update writes stage_updated' stage_updated "$(j '.[0].action_type')"
+    check 'the stage entry carries the new name' 'Hecho' "$(j '.[0].payload.stage_name')"
+    check 'a stage action has no task' null "$(j '.[0].task_id')"
+
+    call POST "/boards/$history_board/stages" '{"stage_name":"Temporal"}'
+    temporal=$(j '.id')
+    call DELETE "/stages/$temporal"
+    check 'an empty stage can still be deleted' 204 "$code"
+    call GET "/boards/$history_board/activity"
+    check 'a stage deletion writes stage_deleted' stage_deleted "$(j '.[0].action_type')"
+    check 'the deletion keeps the stage name' 'Temporal' "$(j '.[0].payload.stage_name')"
+
+    call PUT "/boards/$history_board" '{"description":"segunda"}'
+    call GET "/boards/$history_board/activity"
+    check 'a board update writes board_updated' board_updated "$(j '.[0].action_type')"
+    check 'the board payload carries the field' 'segunda' "$(j '.[0].payload.description')"
+
+    # A reorder changes no stage row, so it writes no entry.
+    entries=$(j 'length')
+    call PUT "/boards/$history_board/stages/order" "{\"stage_ids\":[$listo,$doing,$backlog]}"
+    check 'reordering stages still works' 200 "$code"
+    call GET "/boards/$history_board/activity"
+    check 'reordering stages writes no entry' "$entries" "$(j 'length')"
+
+    # Deleting a task keeps the feed but removes its movements.
+    call DELETE "/tasks/$second"
+    call GET "/boards/$history_board/activity"
+    check 'a task deletion writes task_deleted' task_deleted "$(j '.[0].action_type')"
+    check 'the deletion keeps the title' 'Segunda v2' "$(j '.[0].payload.title')"
+    call GET "/boards/$history_board/movements"
+    check 'a deleted task leaves the board history' 2 "$(j 'length')"
+    call GET "/tasks/$second/movements"
+    check 'a deleted task has no readable history' task_not_found "$(j '.error.code')"
+
+    call GET /boards/999/movements
+    check 'movements of an unknown board are a 404' board_not_found "$(j '.error.code')"
+    call GET /tasks/999/movements
+    check 'movements of an unknown task are a 404' task_not_found "$(j '.error.code')"
+    call GET /boards/999/activity
+    check 'activity of an unknown board is a 404' board_not_found "$(j '.error.code')"
+
+    call DELETE "/boards/$history_board"
+    call GET "/boards/$history_board/activity"
+    check 'a deleted board loses its activity' board_not_found "$(j '.error.code')"
+    call GET "/boards/$history_board/movements"
+    check 'a deleted board loses its movements' board_not_found "$(j '.error.code')"
 }
 
 # ---------------------------------------------------------------------------

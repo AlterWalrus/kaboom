@@ -43,3 +43,28 @@ func respondField(w http.ResponseWriter, field, reason string) {
 		"reason": reason,
 	})
 }
+
+// nullableInt decodes an optional integer that distinguishes three states:
+// absent (Set false), a value, and an explicit null (Set true, Value nil). That
+// is what lets `"assignee_id": null` mean "unassign" instead of "untouched".
+type nullableInt struct {
+	Set   bool
+	Value *int64
+}
+
+// UnmarshalJSON records that the field was present before decoding it.
+func (n *nullableInt) UnmarshalJSON(data []byte) error {
+	n.Set = true
+
+	if string(data) == "null" {
+		n.Value = nil
+		return nil
+	}
+
+	var value int64
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	n.Value = &value
+	return nil
+}

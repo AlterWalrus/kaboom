@@ -545,6 +545,9 @@ Auth: yes. Creates a task in the stage; the board is derived from the stage.
 | `label_ids` | optional, every id must belong to the task's board |
 | `position` | optional; omitted = append to the end of the stage |
 
+`position` is clamped to the column length, so `99` in a three task stage lands
+at the end. Duplicate `label_ids` are linked once.
+
 `201 Created` — task object with the final `position`.
 
 **WIP rule:** if the stage has a `wip_limit` greater than `0` and already holds
@@ -772,7 +775,7 @@ is Spanish and meant for humans; `details` is optional and depends on the code.
 Validation limits, all enforced server side: `board_name` 160, `description` 2000,
 `stage_name` 100, `title` 200, label `name` 50, `user_name` 50, `email` 254,
 `password` 8–72, label `color` `^#[0-9A-Fa-f]{6}$`, `wip_limit` 0–1,000,000,
-`position` a non-negative integer.
+`position` a non-negative integer capped at 1,000,000.
 
 `details` is machine readable: `code`, `field` and `reason` are stable English
 identifiers (`required`, `too_long`, `negative`, `too_large`, `count_mismatch`,

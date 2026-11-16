@@ -57,6 +57,12 @@ func run() error {
 		application.NewDeleteStage(boardRepository),
 		application.NewReorderStages(boardRepository),
 	)
+	tasks := handlers.NewTasks(
+		application.NewCreateTask(boardRepository),
+		application.NewGetTask(boardRepository),
+		application.NewUpdateTask(boardRepository),
+		application.NewDeleteTask(boardRepository),
+	)
 
 	srv := &http.Server{
 		Addr: ":" + cfg.AppPort,
@@ -64,6 +70,7 @@ func run() error {
 			DB:     db,
 			Boards: boards,
 			Stages: stages,
+			Tasks:  tasks,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

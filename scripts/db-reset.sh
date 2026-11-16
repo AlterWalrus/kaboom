@@ -11,7 +11,7 @@ if ! docker compose ps --status running --services | grep -qx db; then
     exit 1
 fi
 
-docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot "$MYSQL_DATABASE"' \
+docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot "$MYSQL_DATABASE"' \
     < migrations/schema.sql
 
 echo "database rebuilt from migrations/schema.sql"

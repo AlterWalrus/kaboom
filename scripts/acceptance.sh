@@ -15,7 +15,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 BASE_URL=${BASE_URL:-http://localhost:8080}
-SECTIONS=${SECTIONS:-boards boardwrite stages routing layering}
+SECTIONS=${SECTIONS:-boards boardwrite stages tasks routing layering}
 
 TMP=$(mktemp)
 trap 'rm -f "$TMP"' EXIT INT TERM
@@ -52,7 +52,7 @@ j() { printf '%s' "$body" | jq -r "$1"; }
 # -N -B keep reads as raw tab separated rows so they can be compared directly.
 sql() {
     docker compose exec -T db sh -c \
-        'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql -N -B -u"$MYSQL_USER" "$MYSQL_DATABASE"'
+        'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --default-character-set=utf8mb4 -N -B -u"$MYSQL_USER" "$MYSQL_DATABASE"'
 }
 
 wait_for_api() {
@@ -386,6 +386,162 @@ section_stages() {
 
     call PUT /boards/999/stages/order '{"stage_ids":[]}'
     check 'reorder on an unknown board answers 404' board_not_found "$(j '.error.code')"
+}
+
+# ---------------------------------------------------------------------------
+# tasks: create, read, update and soft delete
+# ---------------------------------------------------------------------------
+
+section_tasks() {
+    printf '\n== tasks ==\n'
+
+    call POST /boards '{"board_name":"Tasks"}'
+    task_board=$(j '.id')
+    call POST "/boards/$task_board/stages" '{"stage_name":"Todo"}'
+    todo=$(j '.id')
+    call POST "/boards/$task_board/stages" '{"stage_name":"WIP","wip_limit":2}'
+    wip=$(j '.id')
+
+    # Users and labels have no endpoints yet, so their fixtures are seeded
+    # directly. The second board proves the label scope check.
+    printf "INSERT INTO \`user\` (id, user_name, email, password_hash) VALUES (950,'bea','bea@example.com','x');" | sql
+    printf "INSERT INTO label (id, board_id, name, color) VALUES (950,$task_board,'bug','#e03131'),(951,$task_board,'ui','#4dabf7');" | sql
+    call POST /boards '{"board_name":"Otro"}'
+    other_board=$(j '.id')
+    printf "INSERT INTO label (id, board_id, name, color) VALUES (952,$other_board,'ajena','#888888');" | sql
+
+    call POST "/stages/$todo/tasks" '{"title":"Primera","description":"una"}'
+    check 'POST /stages/{id}/tasks -> 201' 201 "$code"
+    check 'a task starts at position 0' 0 "$(j '.position')"
+    check 'the board is derived from the stage' "$task_board" "$(j '.board_id')"
+    check 'a task defaults to the Media priority' 'Media' "$(j '.priority.priority_name')"
+    check 'a new task is unassigned' null "$(j '.assignee')"
+    check 'a new task has no labels' 0 "$(j '.labels | length')"
+    check 'a task exposes exactly the documented keys' \
+        'assignee,board_id,created_at,description,id,labels,position,priority,stage_id,title,updated_at' \
+        "$(j 'keys | join(",")')"
+    first=$(j '.id')
+
+    call POST "/stages/$todo/tasks" '{"title":"Segunda"}'
+    check 'the second task is appended' 1 "$(j '.position')"
+    second=$(j '.id')
+
+    call POST "/stages/$todo/tasks" '{"title":"Cero","position":0,"priority_id":3,"assignee_id":950,"label_ids":[951,950]}'
+    check 'a task can be inserted at position 0' 0 "$(j '.position')"
+    check 'priority_id is expanded in the response' 'Alta' "$(j '.priority.priority_name')"
+    check 'assignee_id is expanded in the response' 'bea' "$(j '.assignee.user_name')"
+    check 'labels are expanded and ordered by name' 'bug,ui' "$(j '[.labels[].name] | join(",")')"
+    check 'a duplicated label id is linked once' 2 "$(j '.labels | length')"
+    zero=$(j '.id')
+
+    call GET "/boards/$task_board"
+    check 'inserting at 0 shifts the whole column' 'Cero,Primera,Segunda' \
+        "$(j '[.tasks[].title] | join(",")')"
+    check 'positions stay dense after an insert' '0,1,2' "$(j '[.tasks[].position] | join(",")')"
+    check 'the stage task_count follows' 3 "$(j '.stages[0].task_count')"
+
+    call POST "/stages/$todo/tasks" '{"title":"   "}'
+    check 'a blank title is rejected' 400 "$code"
+    check 'the blank title reports its field' title "$(j '.error.details.field')"
+    check 'the blank title reports required' required "$(j '.error.details.reason')"
+
+    long=$(printf '%0201d' 0 | tr '0' 'a')
+    call POST "/stages/$todo/tasks" "{\"title\":\"$long\"}"
+    check 'a 201 character title is rejected' too_long "$(j '.error.details.reason')"
+
+    call POST "/stages/$todo/tasks" '{"title":"x","priority_id":999}'
+    check 'an unknown priority is a 400' 400 "$code"
+    check 'the error is invalid_priority' invalid_priority "$(j '.error.code')"
+    check 'the error echoes the priority id' 999 "$(j '.error.details.priority_id')"
+
+    call POST "/stages/$todo/tasks" '{"title":"x","assignee_id":999}'
+    check 'an unknown assignee is a 404' 404 "$code"
+    check 'the error is user_not_found' user_not_found "$(j '.error.code')"
+
+    call POST "/stages/$todo/tasks" '{"title":"x","label_ids":[952]}'
+    check 'a label from another board is a 400' 400 "$code"
+    check 'the error is label_not_in_board' label_not_in_board "$(j '.error.code')"
+    check 'the error echoes the offending label' 952 "$(j '.error.details.label_ids | join(",")')"
+
+    call POST /stages/999/tasks '{"title":"x"}'
+    check 'an unknown stage is a 404' stage_not_found "$(j '.error.code')"
+
+    # WIP on creation: the WIP stage takes two tasks, the third is a conflict.
+    call POST "/stages/$wip/tasks" '{"title":"W1"}'
+    check 'the WIP stage accepts its first task' 201 "$code"
+    call POST "/stages/$wip/tasks" '{"title":"W2","board_id":999,"stage_id":999}'
+    check 'the WIP stage accepts its second task' 201 "$code"
+    check 'server-owned ids in the body are ignored' "$task_board" "$(j '.board_id')"
+    check 'the stage always comes from the path' "$wip" "$(j '.stage_id')"
+    call POST "/stages/$wip/tasks" '{"title":"W3"}'
+    check 'the third task hits the WIP limit' 409 "$code"
+    check 'the conflict is wip_limit_reached' wip_limit_reached "$(j '.error.code')"
+    check 'the conflict reports the limit' 2 "$(j '.error.details.limit')"
+    check 'the conflict reports the current count' 2 "$(j '.error.details.current')"
+
+    call GET "/tasks/$zero"
+    check 'GET /tasks/{id} -> 200' 200 "$code"
+    check 'GET returns the task expanded' 'Cero' "$(j '.title')"
+    check 'the priority object exposes the documented keys' 'color,id,level,priority_name' \
+        "$(j '.priority | keys | join(",")')"
+    check 'the assignee object exposes id and user_name' 'id,user_name' \
+        "$(j '.assignee | keys | join(",")')"
+    check 'the label object exposes the documented keys' 'board_id,color,id,name' \
+        "$(j '.labels[0] | keys | join(",")')"
+
+    call GET /tasks/999
+    check 'GET of an unknown task is a 404' task_not_found "$(j '.error.code')"
+
+    call PUT "/tasks/$first" '{"title":"Primera v2"}'
+    check 'PUT /tasks/{id} -> 200' 200 "$code"
+    check 'a partial update renames the task' 'Primera v2' "$(j '.title')"
+    check 'a partial update keeps the priority' 'Media' "$(j '.priority.priority_name')"
+    check 'a partial update keeps the position' 1 "$(j '.position')"
+
+    call PUT "/tasks/$first" '{"priority_id":4,"assignee_id":950}'
+    check 'the priority can be changed' 'Crítica' "$(j '.priority.priority_name')"
+    check 'the task can be assigned' 'bea' "$(j '.assignee.user_name')"
+
+    call PUT "/tasks/$first" '{"assignee_id":null}'
+    check 'an explicit null unassigns' null "$(j '.assignee')"
+
+    call PUT "/tasks/$first" '{"position":0}'
+    check 'position 0 moves the task to the front' 0 "$(j '.position')"
+    call GET "/boards/$task_board"
+    check 'the column reflects the reorder' 'Primera v2,Cero,Segunda' \
+        "$(j "[.tasks[] | select(.stage_id == $todo) | .title] | join(\",\")")"
+    check 'the reorder keeps positions dense' '0,1,2' \
+        "$(j "[.tasks[] | select(.stage_id == $todo) | .position] | join(\",\")")"
+
+    call PUT "/tasks/$first" '{"stage_id":2}'
+    check 'changing stage through PUT is rejected' 400 "$code"
+    check 'the error points at the move endpoint' use_move_endpoint "$(j '.error.code')"
+
+    call PUT /tasks/999 '{"title":"x"}'
+    check 'PUT of an unknown task is a 404' task_not_found "$(j '.error.code')"
+
+    call PUT "/tasks/$first" '{"title":""}'
+    check 'an empty rename is rejected' required "$(j '.error.details.reason')"
+
+    call DELETE "/tasks/$zero"
+    check 'DELETE /tasks/{id} -> 204' 204 "$code"
+    check 'the task row is only soft deleted' 1 \
+        "$(printf "SELECT COUNT(*) FROM task WHERE id = %s AND deleted_at IS NOT NULL;" "$zero" | sql)"
+    call GET "/tasks/$zero"
+    check 'a deleted task is not readable' task_not_found "$(j '.error.code')"
+    call GET "/boards/$task_board"
+    check 'a deleted task leaves the board' 'Primera v2,Segunda' \
+        "$(j "[.tasks[] | select(.stage_id == $todo) | .title] | join(\",\")")"
+    check 'the remaining positions close the gap' '0,1' \
+        "$(j "[.tasks[] | select(.stage_id == $todo) | .position] | join(\",\")")"
+    call DELETE "/tasks/$zero"
+    check 'deleting twice is a 404' task_not_found "$(j '.error.code')"
+
+    call DELETE "/boards/$task_board"
+    call GET "/tasks/$first"
+    check 'tasks of a deleted board are unreachable' task_not_found "$(j '.error.code')"
+    call POST "/stages/$todo/tasks" '{"title":"x"}'
+    check 'a deleted board cannot receive tasks' stage_not_found "$(j '.error.code')"
 }
 
 # ---------------------------------------------------------------------------

@@ -24,6 +24,29 @@ type Repository interface {
 	// rows stay for history.
 	DeleteBoard(ctx context.Context, boardID int64) error
 
+	// FindTask returns one live task, expanded with priority, assignee and
+	// labels. Tasks of soft-deleted boards are not found.
+	FindTask(ctx context.Context, taskID int64) (Task, error)
+
+	// CreateTask inserts a task in its stage, at the given index (nil appends),
+	// and links the labels. The WIP check and the position renumbering happen
+	// inside one transaction.
+	CreateTask(ctx context.Context, task Task, position *int, labelIDs []int64) (Task, error)
+
+	// UpdateTask writes the fields present in the patch. A stage change is not
+	// part of the patch: that is MoveTask's job.
+	UpdateTask(ctx context.Context, taskID int64, patch TaskPatch) (Task, error)
+
+	// DeleteTask soft deletes a task and keeps the remaining positions dense.
+	DeleteTask(ctx context.Context, taskID int64) error
+
+	// FindPriority returns catalogue entry, or ErrPriorityNotFound.
+	FindPriority(ctx context.Context, priorityID int64) (Priority, error)
+
+	// FindAssignee returns the user a task can be assigned to, or
+	// ErrUserNotFound.
+	FindAssignee(ctx context.Context, userID int64) (Assignee, error)
+
 	// BoardExists reports whether a live board exists.
 	BoardExists(ctx context.Context, boardID int64) (bool, error)
 

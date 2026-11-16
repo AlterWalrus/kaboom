@@ -34,3 +34,28 @@ type Task struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
+
+// TaskPatch carries the fields present in a partial update. A nil pointer means
+// "leave it alone"; Unassign is the explicit null that clears assignee_id.
+type TaskPatch struct {
+	Title       *string
+	Description *string
+	PriorityID  *int64
+	AssigneeID  *int64
+	Unassign    bool
+	Position    *int
+}
+
+// ClampPosition keeps an insertion index inside 0..length, so a client asking
+// for position 99 of a three task column lands at the end instead of leaving a
+// gap.
+func ClampPosition(position, length int) int {
+	switch {
+	case position < 0:
+		return 0
+	case position > length:
+		return length
+	default:
+		return position
+	}
+}

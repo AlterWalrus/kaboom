@@ -17,7 +17,13 @@ const (
 	CodeValidationError   = "validation_error"
 	CodeBoardNotFound     = "board_not_found"
 	CodeStageNotFound     = "stage_not_found"
+	CodeTaskNotFound      = "task_not_found"
+	CodeUserNotFound      = "user_not_found"
+	CodeInvalidPriority   = "invalid_priority"
+	CodeLabelNotInBoard   = "label_not_in_board"
+	CodeUseMoveEndpoint   = "use_move_endpoint"
 	CodeWipLimitExceeded  = "wip_limit_exceeded"
+	CodeWipLimitReached   = "wip_limit_reached"
 	CodeStageInUse        = "stage_in_use"
 	CodeStageOrderInvalid = "stage_order_invalid"
 )
@@ -30,7 +36,13 @@ var errorMessages = map[string]string{
 	CodeValidationError:   "Los datos enviados no son válidos.",
 	CodeBoardNotFound:     "El tablero no existe.",
 	CodeStageNotFound:     "La etapa no existe.",
+	CodeTaskNotFound:      "La tarea no existe.",
+	CodeUserNotFound:      "El usuario no existe.",
+	CodeInvalidPriority:   "La prioridad no existe.",
+	CodeLabelNotInBoard:   "Alguna etiqueta no pertenece al tablero.",
+	CodeUseMoveEndpoint:   "Para cambiar de etapa use el endpoint de movimiento.",
 	CodeWipLimitExceeded:  "El límite WIP no puede ser menor que las tareas actuales de la etapa.",
+	CodeWipLimitReached:   "La etapa alcanzó su límite WIP.",
 	CodeStageInUse:        "La etapa tiene tareas o historial asociado.",
 	CodeStageOrderInvalid: "El orden de etapas no es válido.",
 }
@@ -63,10 +75,13 @@ func RespondError(w http.ResponseWriter, status int, code string, details map[st
 	})
 }
 
-// errorIDs carries the ids a not-found error should echo back.
+// errorIDs carries the ids a domain error should echo back.
 type errorIDs struct {
-	BoardID int64
-	StageID int64
+	BoardID    int64
+	StageID    int64
+	TaskID     int64
+	UserID     int64
+	PriorityID int64
 }
 
 // respondDomainError maps domain errors onto the catalogue in docs/api.md. It
@@ -78,6 +93,33 @@ func respondDomainError(w http.ResponseWriter, err error, ids errorIDs) bool {
 		return true
 	case errors.Is(err, board.ErrStageNotFound):
 		RespondError(w, http.StatusNotFound, CodeStageNotFound, idDetails("stage_id", ids.StageID))
+		return true
+	case errors.Is(err, board.ErrTaskNotFound):
+		RespondError(w, http.StatusNotFound, CodeTaskNotFound, idDetails("task_id", ids.TaskID))
+		return true
+	case errors.Is(err, board.ErrUserNotFound):
+		RespondError(w, http.StatusNotFound, CodeUserNotFound, idDetails("user_id", ids.UserID))
+		return true
+	case errors.Is(err, board.ErrPriorityNotFound):
+		RespondError(w, http.StatusBadRequest, CodeInvalidPriority, idDetails("priority_id", ids.PriorityID))
+		return true
+	}
+
+	var label *board.LabelNotInBoardError
+	if errors.As(err, &label) {
+		RespondError(w, http.StatusBadRequest, CodeLabelNotInBoard, map[string]any{
+			"label_ids": label.IDs,
+		})
+		return true
+	}
+
+	var reached *board.WipLimitReachedError
+	if errors.As(err, &reached) {
+		RespondError(w, http.StatusConflict, CodeWipLimitReached, map[string]any{
+			"stage_id": reached.StageID,
+			"limit":    reached.Limit,
+			"current":  reached.Current,
+		})
 		return true
 	}
 

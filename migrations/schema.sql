@@ -10,6 +10,11 @@
 -- Versioned migrations (golang-migrate) replace this file before the first
 -- deployment; the parked files live in migrations/archive.
 
+-- The file is UTF-8. Without this, a client whose default charset is latin1
+-- (the mysql CLI inside a bare container, for example) stores "Crítica" as
+-- "CrÃ­tica". SET NAMES applies to the bytes that follow it.
+SET NAMES utf8mb4;
+
 SET FOREIGN_KEY_CHECKS = 0;
 
 DROP TABLE IF EXISTS action_log;

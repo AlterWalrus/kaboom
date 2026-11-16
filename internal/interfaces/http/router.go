@@ -15,6 +15,7 @@ type Dependencies struct {
 	DB     *sql.DB
 	Boards *handlers.Boards
 	Stages *handlers.Stages
+	Tasks  *handlers.Tasks
 }
 
 // NewRouter builds the HTTP router and wires it to the handlers.
@@ -36,6 +37,11 @@ func NewRouter(deps Dependencies) http.Handler {
 	mux.HandleFunc("PUT /boards/{id}/stages/order", deps.Stages.Reorder)
 	mux.HandleFunc("PUT /stages/{id}", deps.Stages.Update)
 	mux.HandleFunc("DELETE /stages/{id}", deps.Stages.Delete)
+
+	mux.HandleFunc("POST /stages/{id}/tasks", deps.Tasks.Create)
+	mux.HandleFunc("GET /tasks/{id}", deps.Tasks.Get)
+	mux.HandleFunc("PUT /tasks/{id}", deps.Tasks.Update)
+	mux.HandleFunc("DELETE /tasks/{id}", deps.Tasks.Delete)
 
 	return logRequests(jsonErrors(mux))
 }

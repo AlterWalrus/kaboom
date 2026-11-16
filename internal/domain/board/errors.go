@@ -7,8 +7,11 @@ import (
 
 // Sentinels the application layer maps onto HTTP 404 responses.
 var (
-	ErrBoardNotFound = errors.New("board not found")
-	ErrStageNotFound = errors.New("stage not found")
+	ErrBoardNotFound    = errors.New("board not found")
+	ErrStageNotFound    = errors.New("stage not found")
+	ErrTaskNotFound     = errors.New("task not found")
+	ErrPriorityNotFound = errors.New("priority not found")
+	ErrUserNotFound     = errors.New("user not found")
 )
 
 // StageInUseError reports why a stage cannot be deleted: deleting it would
@@ -33,6 +36,27 @@ type WipLimitExceededError struct {
 
 func (e *WipLimitExceededError) Error() string {
 	return fmt.Sprintf("stage %d holds %d tasks, wip limit %d is too low", e.StageID, e.Current, e.Limit)
+}
+
+// WipLimitReachedError reports a stage that cannot accept one more task.
+type WipLimitReachedError struct {
+	StageID int64
+	Limit   int
+	Current int
+}
+
+func (e *WipLimitReachedError) Error() string {
+	return fmt.Sprintf("stage %d reached its wip limit of %d with %d tasks", e.StageID, e.Limit, e.Current)
+}
+
+// LabelNotInBoardError reports label ids that do not belong to the task's
+// board, so the request cannot be trusted.
+type LabelNotInBoardError struct {
+	IDs []int64
+}
+
+func (e *LabelNotInBoardError) Error() string {
+	return fmt.Sprintf("labels %v do not belong to the board", e.IDs)
 }
 
 // InvalidStageOrderError reports a stage_ids list that is not a permutation of

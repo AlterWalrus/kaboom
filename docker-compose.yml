@@ -11,7 +11,8 @@ services:
       - "${MYSQL_PORT:-3306}:3306"
     volumes:
       - db-data:/var/lib/mysql
-      - ./migrations/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./scripts/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./scripts/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--protocol=TCP", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root}", "--silent"]
       interval: 5s
@@ -26,7 +27,7 @@ services:
       db:
         condition: service_healthy
     environment:
-      APP_PORT: ${APP_PORT:-8080}
+      APP_PORT: 8080
       DB_HOST: db
       DB_PORT: 3306
       DB_NAME: ${MYSQL_DATABASE:-kanban}

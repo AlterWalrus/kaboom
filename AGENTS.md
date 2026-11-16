@@ -51,7 +51,7 @@ A web-based Kanban project management application designed to manage project lif
 ## 3. Technical Stack
 - **Backend / API:** Go (Golang) — RESTful API
 - **Database:** MySQL 8
-- **Database schema (pre-release):** A single destructive file, `migrations/schema.sql`, drops and rebuilds every table. MySQL applies it when the data volume is created, and `scripts/db-reset.sh` re-applies it on demand. Versioned migrations (`golang-migrate`) resume before the first deployment; the parked files are in `migrations/archive`.
+- **Database schema (pre-release):** The baseline lives in `migrations/000001_init.up.sql` and `migrations/000001_init.down.sql`, in golang-migrate format. `scripts/schema.sql` is the destructive development mirror: MySQL applies it when the data volume is created, and `scripts/db-reset.sh` re-applies it together with `scripts/seed.sql`, which inserts the default state. Schema changes go into the init pair and are mirrored in `schema.sql` until versioned migrations resume before the first deployment.
 - **Frontend:** Framework-agnostic SPA or plain HTML/JS consuming the REST API.
 - **Containerization:** Fully Dockerized (`Dockerfile` + `docker-compose.yml`).
 - **Architecture:** Domain-Driven Design (DDD).
@@ -108,10 +108,13 @@ kanban-dashboard/
 ├── docs/
 │   └── api.md                      # REST contract (source of truth for the frontend)
 ├── migrations/
-│   ├── schema.sql                  # Development schema (destructive rebuild)
-│   └── archive/                    # Parked golang-migrate files
+│   ├── 000001_init.up.sql          # Baseline schema (golang-migrate)
+│   └── 000001_init.down.sql        # Reverts the baseline
 ├── scripts/
-│   └── db-reset.sh                 # Re-applies migrations/schema.sql
+│   ├── schema.sql                  # Development schema (destructive rebuild)
+│   ├── seed.sql                    # Default data (root user, demo board)
+│   ├── db-reset.sh                 # Applies schema.sql + seed.sql
+│   └── acceptance.sh               # Black-box HTTP checks
 ├── frontend/                       # Frontend client application
 ├── Dockerfile                      # Multi-stage Go backend build
 ├── docker-compose.yml              # Orchestrates api, db, (frontend)
@@ -122,7 +125,7 @@ kanban-dashboard/
 
 ## 5. Data Model (MySQL 8)
 
-`migrations/schema.sql` is the source of truth.
+`migrations/000001_init.up.sql` is the source of truth; `scripts/schema.sql` mirrors it for the development stack.
 
 - **`board`**: `id`, `board_name`, `description`, `created_at`, `updated_at`, `deleted_at` *(soft delete)*
 - **`user`**: `id`, `user_name`, `email`, `password_hash`, `created_at`, `updated_at`
@@ -183,8 +186,8 @@ every board). The activity feed has a table but no endpoint in v1.
 ## 7. Containerization & Deployment
 - **Backend `Dockerfile`:** Must use a **multi-stage build** (compile the Go binary in a builder stage, copy binary to a minimal runtime image like `alpine` or `scratch`).
 - **`docker-compose.yml` Services:**
-  - `db`: `mysql:8` image with persistent volume, credentials from the environment, and `migrations/schema.sql` mounted into `/docker-entrypoint-initdb.d` so a fresh volume is initialized automatically.
+  - `db`: `mysql:8` image with persistent volume, credentials from the environment, and `scripts/schema.sql` plus `scripts/seed.sql` mounted into `/docker-entrypoint-initdb.d` so a fresh volume is initialized automatically.
   - `api`: Go backend container; depends on `db`.
   - `frontend` *(optional)*: Serves the frontend application.
-- **Schema changes:** edit `migrations/schema.sql` and run `./scripts/db-reset.sh` (or `docker compose down -v` to wipe the volume).
+- **Schema changes:** edit `migrations/000001_init.up.sql` and `000001_init.down.sql`, mirror the change in `scripts/schema.sql`, then run `./scripts/db-reset.sh` (or `docker compose down -v` to wipe the volume).
 - **Goal:** Running `docker-compose up` must bring up the entire functional stack with zero host dependencies.

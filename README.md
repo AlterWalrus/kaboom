@@ -8,10 +8,10 @@ SOME BASIC DEV RULES
 
 ## Stack
 
-- **Backend:** Go (REST API, DDD)
-- **Database:** MySQL 8, rebuilt from `migrations/schema.sql` (versioned migrations before deployment)
-- **Frontend:** React or something, idk
-- **Containers:** Docker + docker-compose
+- **Backend:** Go 1.22 (REST API, DDD)
+- **Database:** MySQL 8; baseline in `migrations/000001_init.{up,down}.sql`, development rebuild in `scripts/schema.sql`
+- **Frontend:** SPA; the framework is still being chosen, `frontend/` is a placeholder
+- **Containers:** Docker + docker compose
 
 ## Project layout
 
@@ -20,24 +20,38 @@ cmd/api/                 # entry point
 internal/domain/         # entities, value objects, aggregate, repository contracts (no tech deps)
 internal/application/    # use cases
 internal/infrastructure/ # MySQL repositories, configuration
-internal/interfaces/http/# router, handlers, DTOs
-migrations/schema.sql    # development schema (drops and rebuilds everything)
-migrations/archive/      # parked golang-migrate files
-scripts/db-reset.sh      # re-applies the schema
+internal/interfaces/http/ # router, handlers, DTOs
+migrations/000001_init.up.sql   # baseline schema (golang-migrate)
+migrations/000001_init.down.sql # reverts the baseline
+scripts/schema.sql       # destructive development rebuild (mirror of the baseline)
+scripts/seed.sql         # default data: root user, demo board, three tasks
+scripts/db-reset.sh      # applies schema.sql and seed.sql
+scripts/acceptance.sh    # black-box checks against docs/api.md
 docs/api.md              # REST contract (what the frontend sends and receives)
-frontend/                # client application
+frontend/                # SPA placeholder
+.env.example             # compose settings you can copy to .env
 ```
 
 Dependencies point inward: `interfaces` → `application` → `domain` ← `infrastructure`.
 
+## Requirements
+
+- Docker Engine with the Compose plugin (`docker compose version`)
+- Go 1.22+ only if you want to run the API outside its container
+- `curl` and `jq` for `scripts/acceptance.sh`
+
 ## Running
+
+From the repository root:
 
 ```sh
 docker compose up --build
 ```
 
-This starts MySQL, applies `migrations/schema.sql` the first time the volume is
-created, and runs the API on <http://localhost:8080>.
+The first run builds the API image, creates the MySQL volume and applies
+`scripts/schema.sql` and `scripts/seed.sql`, then serves the API on
+<http://localhost:8080>. Later runs reuse the volume; to pick up schema changes
+see **Resetting the database** below.
 
 Useful endpoints:
 
@@ -46,15 +60,88 @@ curl http://localhost:8080/health      # liveness
 curl http://localhost:8080/health/db   # also pings MySQL
 ```
 
+Run it in the background with `docker compose up -d --build`, follow the logs
+with `docker compose logs -f api`, and stop everything with
+`docker compose down`.
+
+### Default data
+
+A fresh database (first volume, or `./scripts/db-reset.sh`) is seeded with:
+
+- user `root` / `root@kaboom.local`, password `kaboom123` (development only;
+  the login endpoints are still pending);
+- board **Tablero de ejemplo** with the stages `Backlog`, `En Progreso` (WIP
+  limit 3) and `Hecho`;
+- three tasks, one in each stage, all assigned to `root`.
+
+`SEED=0 ./scripts/db-reset.sh` rebuilds the schema without that data.
+
+### Configuration
+
+Compose reads a `.env` file from the repository root. To change the defaults:
+
+```sh
+cp .env.example .env
+```
+
+| Variable | Default | Effect |
+|---|---|---|
+| `APP_PORT` | `8080` | Host port for the API; listen port when running with `go run` |
+| `MYSQL_DATABASE` | `kanban` | Database created on first start |
+| `MYSQL_USER` / `MYSQL_PASSWORD` | `kanban` | Application database credentials |
+| `MYSQL_ROOT_PASSWORD` | `root` | Root password, also used by `db-reset.sh` |
+| `MYSQL_PORT` | `3306` | Host port MySQL is published on |
+| `CORS_ORIGIN` | `http://localhost:5173` | The only browser origin allowed to call the API |
+
+The API container always listens on `8080`; `APP_PORT` only changes the host
+side. When the API runs directly it reads `APP_PORT` as its listen port and
+`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`. If you change
+`MYSQL_PORT`, set `DB_PORT` to the same value for a host-run API.
+
+### Running the API outside its container
+
+For backend work, keep MySQL in Docker and run the Go process on the host:
+
+```sh
+docker compose up -d db
+go run ./cmd/api
+```
+
+The defaults already point at `localhost:3306` with the `kanban` credentials.
+If the containerised API is still running, stop it first
+(`docker compose stop api`) so port 8080 is free.
+
+### Frontend
+
+The SPA lives in `frontend/`; the framework is not chosen yet. Serve it on
+<http://localhost:5173>, which is the default `CORS_ORIGIN`. Use `localhost`,
+not `127.0.0.1`, or set `CORS_ORIGIN` to the exact origin you open. Any other
+port also needs `CORS_ORIGIN` in `.env` and an API restart, otherwise the
+browser blocks the requests.
+
+A static server is enough while the placeholder is all there is:
+
+```sh
+cd frontend
+python3 -m http.server 5173
+```
+
+`docs/api.md` is the contract. Boards, stages, tasks, history, metrics and
+health are implemented; auth, users, priorities and labels are still pending and
+answer `404 not_found` for now. No token is required until auth lands.
+
 ## Resetting the database
 
-After editing `migrations/schema.sql`, rebuild the running database with:
+Schema changes go into `migrations/000001_init.up.sql` and its matching
+`000001_init.down.sql`, mirrored in `scripts/schema.sql` for the development
+stack. After editing them, rebuild the running database with:
 
 ```sh
 ./scripts/db-reset.sh
 ```
 
-Or wipe the volume and let MySQL initialize again:
+It applies `scripts/schema.sql` and then `scripts/seed.sql`; `SEED=0` skips the
+seed. To wipe the volume and let MySQL initialize again instead:
 
 ```sh
 docker compose down -v
@@ -66,12 +153,16 @@ Both are destructive: all data is lost.
 ## Verifying the API
 
 `docs/api.md` is the contract; `scripts/acceptance.sh` proves the running API
-matches it. It rebuilds the API image, resets the database and runs black-box
-HTTP checks, printing one `PASS`/`FAIL` line per assertion:
+matches it. It rebuilds the API image, resets the schema without the demo seed
+(so its own fixtures start clean) and runs black-box HTTP checks, printing one
+`PASS`/`FAIL` line per assertion. It needs `curl`, `jq` and Docker; the layering
+checks run only when `go` is installed.
 
 ```sh
-./scripts/acceptance.sh              # every section
-./scripts/acceptance.sh boards       # a single section
+./scripts/acceptance.sh                 # every section
+./scripts/acceptance.sh boards          # one section
+./scripts/acceptance.sh boards tasks    # several sections
+SKIP_BUILD=1 ./scripts/acceptance.sh    # reuse the current API image
 ```
 
 It is destructive, like `db-reset.sh`, and only meant for the local stack. Exit

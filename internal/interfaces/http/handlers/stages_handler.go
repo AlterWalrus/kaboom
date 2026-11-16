@@ -11,7 +11,7 @@ import (
 )
 
 // Boundary limits for stage fields; they mirror the column definitions in
-// migrations/schema.sql.
+// scripts/schema.sql.
 const (
 	maxStageNameLen = 100
 	maxWipLimit     = 1_000_000

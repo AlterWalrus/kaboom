@@ -1,14 +1,15 @@
 -- KABOOM database schema (development).
 --
--- This file is destructive on purpose: it drops every table and rebuilds the
--- database from scratch, including the priority catalogue. MySQL applies it
--- automatically the first time the data volume is created; afterwards it can
--- be re-applied with scripts/db-reset.sh.
+-- Destructive on purpose: it drops every table and rebuilds the database from
+-- scratch, including the priority catalogue. Docker applies it when the data
+-- volume is created; afterwards scripts/db-reset.sh re-applies it together with
+-- scripts/seed.sql.
 --
--- Usage: mysql -u root -p kanban < migrations/schema.sql
+-- This is the fast development mirror. The canonical migration is
+-- migrations/000001_init.up.sql (reverted by 000001_init.down.sql); keep both
+-- files in sync when the schema changes.
 --
--- Versioned migrations (golang-migrate) replace this file before the first
--- deployment; the parked files live in migrations/archive.
+-- Usage: mysql -u root -p kanban < scripts/schema.sql
 
 -- The file is UTF-8. Without this, a client whose default charset is latin1
 -- (the mysql CLI inside a bare container, for example) stores "Crítica" as

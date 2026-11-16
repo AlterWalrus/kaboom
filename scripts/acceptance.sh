@@ -1169,7 +1169,9 @@ else
     docker compose up -d --build --wait api >/dev/null
 fi
 wait_for_api
-./scripts/db-reset.sh >/dev/null
+# The checks build their own fixtures, so the default seed would add boards,
+# users and ids that collide with them. Reset the schema only.
+SEED=0 ./scripts/db-reset.sh >/dev/null
 
 for section in $SECTIONS; do
     "section_$section"

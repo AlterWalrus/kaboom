@@ -17,6 +17,7 @@ type Dependencies struct {
 	Stages  *handlers.Stages
 	Tasks   *handlers.Tasks
 	History *handlers.History
+	Metrics *handlers.Metrics
 }
 
 // NewRouter builds the HTTP router and wires it to the handlers.
@@ -48,6 +49,8 @@ func NewRouter(deps Dependencies) http.Handler {
 	mux.HandleFunc("GET /boards/{id}/movements", deps.History.BoardMovements)
 	mux.HandleFunc("GET /tasks/{id}/movements", deps.History.TaskMovements)
 	mux.HandleFunc("GET /boards/{id}/activity", deps.History.Activity)
+
+	mux.HandleFunc("GET /boards/{id}/metrics", deps.Metrics.Get)
 
 	return logRequests(jsonErrors(mux))
 }

@@ -15,7 +15,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 BASE_URL=${BASE_URL:-http://localhost:8080}
-SECTIONS=${SECTIONS:-boards boardwrite stages tasks move history routing layering}
+SECTIONS=${SECTIONS:-boards boardwrite stages tasks move history metrics routing layering}
 
 TMP=$(mktemp)
 trap 'rm -f "$TMP"' EXIT INT TERM
@@ -848,6 +848,197 @@ section_history() {
     check 'a deleted board loses its activity' board_not_found "$(j '.error.code')"
     call GET "/boards/$history_board/movements"
     check 'a deleted board loses its movements' board_not_found "$(j '.error.code')"
+}
+
+# ---------------------------------------------------------------------------
+# metrics: WIP table, completion ranks and current-state cycle time
+# ---------------------------------------------------------------------------
+
+# Seeds fixed ids and timestamps, because cycle time is a difference between
+# timestamps and the checks below assert exact hours.
+seed_metrics() {
+    sql <<'SQL'
+INSERT INTO board (id, board_name, description) VALUES
+    (900, 'Metricas', 'tablero principal'),
+    (901, 'Metricas detour', 'desvios y regresiones'),
+    (902, 'Metricas una etapa', 'flujo de una sola etapa'),
+    (903, 'Metricas vacio', 'sin etapas'),
+    (904, 'Metricas borrado', 'tablero eliminado');
+UPDATE board SET deleted_at = NOW(6) WHERE id = 904;
+
+INSERT INTO stage (id, board_id, stage_name, position, wip_limit) VALUES
+    (9001, 900, 'Backlog',  0, 0),
+    (9002, 900, 'En curso', 1, 3),
+    (9003, 900, 'Pruebas',  2, 1),
+    (9004, 900, 'Hecho',    3, 0),
+    (9011, 901, 'Uno',  0, 0),
+    (9012, 901, 'Dos',  1, 0),
+    (9013, 901, 'Tres', 2, 0),
+    (9021, 902, 'Solo', 0, 0);
+
+INSERT INTO task (id, board_id, stage_id, title, description, position, created_at) VALUES
+    (9101, 900, 9001, 'A', '', 0, '2026-11-10 07:00:00'),
+    (9102, 900, 9002, 'B', '', 0, '2026-11-10 07:00:00'),
+    (9103, 900, 9002, 'C', '', 1, '2026-11-10 07:00:00'),
+    (9104, 900, 9003, 'D', '', 0, '2026-11-10 07:00:00'),
+    (9105, 900, 9004, 'E', '', 0, '2026-11-10 07:00:00'),
+    (9106, 900, 9004, 'F', '', 1, '2026-11-10 09:30:00'),
+    (9107, 900, 9004, 'G', '', 2, '2026-11-10 07:00:00'),
+    (9201, 901, 9013, 'H', '', 0, '2026-11-10 06:00:00'),
+    (9202, 901, 9012, 'I', '', 0, '2026-11-10 06:00:00'),
+    (9203, 901, 9013, 'J', '', 1, '2026-11-10 08:00:00'),
+    (9301, 902, 9021, 'K', '', 0, '2026-11-12 10:00:00'),
+    (9302, 902, 9021, 'L', '', 1, '2026-11-12 10:00:00');
+UPDATE task SET deleted_at = NOW(6) WHERE id = 9107;
+
+-- E: a clean run through the workflow, 08:00 to 17:00.
+INSERT INTO task_movement (task_id, from_stage_id, to_stage_id, moved_at) VALUES
+    (9105, 9001, 9002, '2026-11-10 08:00:00'),
+    (9105, 9002, 9003, '2026-11-10 12:00:00'),
+    (9105, 9003, 9004, '2026-11-10 17:00:00'),
+-- H: forward, back, forward again. 08:00 until the next day 10:00 = 26h.
+    (9201, 9011, 9012, '2026-11-10 08:00:00'),
+    (9201, 9012, 9013, '2026-11-10 10:00:00'),
+    (9201, 9013, 9012, '2026-11-10 12:00:00'),
+    (9201, 9012, 9013, '2026-11-11 10:00:00'),
+-- I: reached the last stage and regressed, so it is not completed.
+    (9202, 9012, 9013, '2026-11-10 12:00:00'),
+    (9202, 9013, 9012, '2026-11-10 13:00:00'),
+-- J: created past the first stage, so it never departed it.
+    (9203, 9012, 9013, '2026-11-10 09:00:00');
+SQL
+}
+
+section_metrics() {
+    printf '\n== metrics ==\n'
+    seed_metrics
+
+    call GET /boards/900/metrics
+    check 'GET /boards/{id}/metrics -> 200' 200 "$code"
+    check 'the dashboard exposes the documented keys' \
+        'board_id,completion,cycle_time,stage_count,stages,total_tasks' \
+        "$(j 'keys | join(",")')"
+    check 'board_id echoes the board' 900 "$(j '.board_id')"
+    check 'stage_count counts the stages' 4 "$(j '.stage_count')"
+    check 'total_tasks ignores soft-deleted tasks' 6 "$(j '.total_tasks')"
+    check 'stages lists one entry per stage' 4 "$(j '.stages | length')"
+    check 'stages are ordered by position' 'Backlog,En curso,Pruebas,Hecho' \
+        "$(j '[.stages[].stage_name] | join(",")')"
+    check 'the stage object exposes the documented keys' \
+        'id,position,stage_name,task_count,wip_limit,wip_status' \
+        "$(j '.stages[0] | keys | join(",")')"
+    check 'the stage ids are the real ids' 9003 "$(j '.stages[2].id')"
+    check 'the stage position is the real position' 2 "$(j '.stages[2].position')"
+    check 'an unlimited stage reports unlimited' unlimited "$(j '.stages[0].wip_status')"
+    check 'a stage below its limit reports below_limit' below_limit \
+        "$(j '.stages[1].wip_status')"
+    check 'a stage at its limit reports at_limit' at_limit "$(j '.stages[2].wip_status')"
+    check 'task_count follows the live tasks' 2 "$(j '.stages[1].task_count')"
+    check 'task_count ignores the deleted task' 2 "$(j '.stages[3].task_count')"
+
+    check 'completion exposes the documented keys' \
+        'average_percentage,tasks' "$(j '.completion | keys | join(",")')"
+    check 'completion lists every live task' 6 "$(j '.completion.tasks | length')"
+    check 'completion follows the board order' '9101,9102,9103,9104,9105,9106' \
+        "$(j '[.completion.tasks[].task_id] | join(",")')"
+    check 'a task in the first stage is 0%' 0 "$(j '.completion.tasks[0].percentage')"
+    check 'the second stage of four is 33.33%' 33.33 \
+        "$(j '.completion.tasks[1].percentage')"
+    check 'the third stage of four is 66.67%' 66.67 \
+        "$(j '.completion.tasks[3].percentage')"
+    check 'a task in the last stage is 100%' 100 "$(j '.completion.tasks[4].percentage')"
+    check 'stage_position repeats the stage position' 1 \
+        "$(j '.completion.tasks[1].stage_position')"
+    check 'the completion task exposes the documented keys' \
+        'percentage,stage_position,task_id' \
+        "$(j '.completion.tasks[0] | keys | join(",")')"
+    check 'average_percentage averages every live task' 55.56 \
+        "$(j '.completion.average_percentage')"
+
+    check 'cycle_time exposes the documented keys' \
+        'average_hours,completed_tasks,tasks' "$(j '.cycle_time | keys | join(",")')"
+    check 'only tasks in the last stage are completed' 2 \
+        "$(j '.cycle_time.completed_tasks')"
+    check 'cycle_time lists the completed tasks in board order' '9105,9106' \
+        "$(j '[.cycle_time.tasks[].task_id] | join(",")')"
+    check 'the cycle task exposes the documented keys' \
+        'finished_at,hours,task_id' "$(j '.cycle_time.tasks[0] | keys | join(",")')"
+    check 'cycle time spans first departure to last entry' 9 \
+        "$(j '.cycle_time.tasks[0].hours')"
+    check 'finished_at is the last entry into the last stage' \
+        '2026-11-10T17:00:00Z' "$(j '.cycle_time.tasks[0].finished_at')"
+    check 'a task created in the last stage is 0 hours' 0 \
+        "$(j '.cycle_time.tasks[1].hours')"
+    check 'a task created in the last stage falls back to created_at' \
+        '2026-11-10T09:30:00Z' "$(j '.cycle_time.tasks[1].finished_at')"
+    check 'average_hours averages the completed tasks' 4.5 \
+        "$(j '.cycle_time.average_hours')"
+
+    # The dashboard reads current state: one move updates counts and averages.
+    call POST /tasks/9101/move '{"stage_id":9002}'
+    check 'moving a task still works' 200 "$code"
+    call GET /boards/900/metrics
+    check 'the source stage count drops' 0 "$(j '.stages[0].task_count')"
+    check 'the target stage count grows' 3 "$(j '.stages[1].task_count')"
+    check 'the target stage is now at its limit' at_limit \
+        "$(j '.stages[1].wip_status')"
+    check 'the moved task is now 33.33%' 33.33 "$(j '.completion.tasks[0].percentage')"
+    check 'the completion average follows the move' 61.11 \
+        "$(j '.completion.average_percentage')"
+    check 'moving into the middle does not complete a task' 2 \
+        "$(j '.cycle_time.completed_tasks')"
+
+    # Detour, regression and a task created past the first stage.
+    call GET /boards/901/metrics
+    check 'the detour board -> 200' 200 "$code"
+    check 'a detour measures the whole round trip' 26 \
+        "$(j '.cycle_time.tasks[0].hours')"
+    check 'the detour finishes at the last entry' '2026-11-11T10:00:00Z' \
+        "$(j '.cycle_time.tasks[0].finished_at')"
+    check 'a regressed task is not completed' 2 "$(j '.cycle_time.completed_tasks')"
+    check 'a regressed task is absent from cycle_time' '9201,9203' \
+        "$(j '[.cycle_time.tasks[].task_id] | join(",")')"
+    check 'a task created past the first stage is 0 hours' 0 \
+        "$(j '.cycle_time.tasks[1].hours')"
+    check 'its finished_at is the entry, not the creation' '2026-11-10T09:00:00Z' \
+        "$(j '.cycle_time.tasks[1].finished_at')"
+    check 'the detour average skips the regressed task' 13 \
+        "$(j '.cycle_time.average_hours')"
+    check 'a regressed task still counts for completion' 50 \
+        "$(j '.completion.tasks[] | select(.task_id == 9202) | .percentage')"
+    check 'the detour completion average includes it' 83.33 \
+        "$(j '.completion.average_percentage')"
+
+    # A board with a single stage treats every task as done.
+    call GET /boards/902/metrics
+    check 'a single stage board -> 200' 200 "$code"
+    check 'a single stage board has one stage' 1 "$(j '.stage_count')"
+    check 'the single stage is 100% per task' 100 \
+        "$(j '.completion.tasks[0].percentage')"
+    check 'the single stage averages 100%' 100 "$(j '.completion.average_percentage')"
+    check 'the single stage completes every task' 2 "$(j '.cycle_time.completed_tasks')"
+    check 'the single stage reports 0 hours' 0 "$(j '.cycle_time.tasks[0].hours')"
+    check 'the single stage averages 0 hours' 0 "$(j '.cycle_time.average_hours')"
+
+    # An empty board still answers with the full shape.
+    call GET /boards/903/metrics
+    check 'an empty board -> 200' 200 "$code"
+    check 'an empty board has no stages' 0 "$(j '.stage_count')"
+    check 'an empty board has no tasks' 0 "$(j '.total_tasks')"
+    check 'an empty board sends an empty stage list' '[]' "$(j '.stages')"
+    check 'an empty board has no completion average' null \
+        "$(j '.completion.average_percentage')"
+    check 'an empty board sends an empty completion list' '[]' \
+        "$(j '.completion.tasks')"
+    check 'an empty board has no cycle average' null "$(j '.cycle_time.average_hours')"
+    check 'an empty board completes nothing' 0 "$(j '.cycle_time.completed_tasks')"
+    check 'an empty board sends an empty cycle list' '[]' "$(j '.cycle_time.tasks')"
+
+    call GET /boards/999/metrics
+    check 'metrics of an unknown board are a 404' 404 "$code"
+    check 'an unknown board uses the envelope' board_not_found "$(j '.error.code')"
+    call GET /boards/904/metrics
+    check 'metrics of a deleted board are a 404' board_not_found "$(j '.error.code')"
 }
 
 # ---------------------------------------------------------------------------

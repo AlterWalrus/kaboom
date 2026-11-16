@@ -802,6 +802,11 @@ Auth: yes. Everything the dashboard needs in one response.
   `task_count >= wip_limit`, `below_limit` otherwise.
 - `task_count` counts live tasks only.
 
+`completion.tasks[]` and `cycle_time.tasks[]` are ordered like the board screen:
+by stage position, then by the task's `position` inside the stage, then by id.
+Both arrays list every matching task, so the frontend can render them without
+sorting.
+
 **`completion`** — workflow progress.
 
 - `percentage` = stage **rank** / (`stage_count` − 1) × 100, where rank is the
@@ -823,9 +828,12 @@ a task is completed when it is **currently** in the last stage (`MAX(position)`)
 - `hours` is measured from the task's **first departure from the first stage**
   until its **most recent entry into the last stage**, rounded to 2 decimals.
   A task that went forward, back and forward again measures the whole detour.
-- `finished_at` is that most recent entry.
-- A task created directly in the last stage never left the first stage; it counts
-  as `0` hours.
+- `finished_at` is that most recent entry. A task that was created directly in
+  the last stage (and never entered it by a move) has no entry timestamp, so
+  `finished_at` falls back to the task's `created_at`.
+- A task that never departed the first stage — created in the last stage, or
+  created further along and moved forward without ever sitting in the first
+  stage — counts as `0` hours.
 - `completed_tasks` is the length of `tasks`.
 - `average_hours` averages those tasks and is `null` when no task is currently in
   the last stage.

@@ -85,4 +85,9 @@ type Repository interface {
 
 	// ListActivity returns the board's action log, newest first.
 	ListActivity(ctx context.Context, boardID int64) ([]Activity, error)
+
+	// LoadMetrics reads what the dashboard needs: the stages with their live
+	// counts, the live tasks and the cycle spans reduced from the movement
+	// history.
+	LoadMetrics(ctx context.Context, boardID int64) (MetricsSource, error)
 }

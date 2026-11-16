@@ -69,6 +69,9 @@ func run() error {
 		application.NewListTaskMovements(boardRepository),
 		application.NewListActivity(boardRepository),
 	)
+	metrics := handlers.NewMetrics(
+		application.NewGetMetrics(boardRepository),
+	)
 
 	srv := &http.Server{
 		Addr: ":" + cfg.AppPort,
@@ -78,6 +81,7 @@ func run() error {
 			Stages:  stages,
 			Tasks:   tasks,
 			History: history,
+			Metrics: metrics,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

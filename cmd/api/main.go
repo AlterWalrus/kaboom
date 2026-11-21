@@ -78,6 +78,9 @@ func run() error {
 	users := handlers.NewUsers(
 		application.NewListUsers(boardRepository),
 	)
+	auth := handlers.NewAuth(
+		application.NewGetCurrentUser(boardRepository),
+	)
 
 	srv := &http.Server{
 		Addr: ":" + cfg.AppPort,
@@ -90,6 +93,7 @@ func run() error {
 			Metrics: metrics,
 			Priorities: priorities,
 			Users:   users,
+			Auth:	auth,
 			Origin:  cfg.CORSOrigin,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,

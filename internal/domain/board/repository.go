@@ -55,6 +55,9 @@ type Repository interface {
 	// ListUsers returns every registered user ordered by user_name.
 	ListUsers(ctx context.Context) ([]User, error)
 
+	// FindUser returns one user by id, or ErrUserNotFound.
+	FindUser(ctx context.Context, userID int64) (User, error)
+
 	// FindAssignee returns the user a task can be assigned to, or
 	// ErrUserNotFound.
 	FindAssignee(ctx context.Context, userID int64) (Assignee, error)

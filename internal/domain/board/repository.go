@@ -58,6 +58,9 @@ type Repository interface {
 	// FindUser returns one user by id, or ErrUserNotFound.
 	FindUser(ctx context.Context, userID int64) (User, error)
 
+	// UpdateLabel modifies the name and/or color of a label.
+	UpdateLabel(ctx context.Context, labelID int64, name, color *string) (Label, error)
+
 	// FindAssignee returns the user a task can be assigned to, or
 	// ErrUserNotFound.
 	FindAssignee(ctx context.Context, userID int64) (Assignee, error)

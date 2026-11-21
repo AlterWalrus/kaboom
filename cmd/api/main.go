@@ -81,6 +81,9 @@ func run() error {
 	auth := handlers.NewAuth(
 		application.NewGetCurrentUser(boardRepository),
 	)
+	labels := handlers.NewLabels(
+		application.NewUpdateLabel(boardRepository),
+	)
 
 	srv := &http.Server{
 		Addr: ":" + cfg.AppPort,
@@ -94,6 +97,7 @@ func run() error {
 			Priorities: priorities,
 			Users:   users,
 			Auth:	auth,
+			Labels:  labels,
 			Origin:  cfg.CORSOrigin,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,

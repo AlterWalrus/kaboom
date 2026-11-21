@@ -12,6 +12,8 @@ var (
 	ErrTaskNotFound     = errors.New("task not found")
 	ErrPriorityNotFound = errors.New("priority not found")
 	ErrUserNotFound     = errors.New("user not found")
+	ErrLabelNotFound  = errors.New("label not found")
+	ErrLabelNameTaken = errors.New("label name taken")
 )
 
 // StageInUseError reports why a stage cannot be deleted: deleting it would

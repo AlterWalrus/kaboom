@@ -58,6 +58,7 @@ VALUES (?, ?, ?, ?)`
 	findUserSQL = "SELECT id, user_name, email, created_at FROM `user` WHERE id = ?"
 	findLabelSQL   = "SELECT id, board_id, name, color FROM label WHERE id = ?"
 	updateLabelSQL = "UPDATE label SET name = COALESCE(?, name), color = COALESCE(?, color) WHERE id = ?"
+	deleteLabelSQL = "DELETE FROM label WHERE id = ?"
 )
 
 // FindTask returns one live task, expanded with priority, assignee and labels.
@@ -587,6 +588,22 @@ func (r *BoardRepository) UpdateLabel(ctx context.Context, labelID int64, name, 
 		return board.Label{}, fmt.Errorf("find updated label: %w", err)
 	}
 	return l, nil
+}
+
+// DeleteLabel removes a label.
+func (r *BoardRepository) DeleteLabel(ctx context.Context, labelID int64) error {
+	res, err := r.db.ExecContext(ctx, deleteLabelSQL, labelID)
+	if err != nil {
+		return fmt.Errorf("delete label %d: %w", labelID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("check affected rows: %w", err)
+	}
+	if affected == 0 {
+		return board.ErrLabelNotFound
+	}
+	return nil
 }
 
 // FindAssignee returns the user a task can be assigned to.

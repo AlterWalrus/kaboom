@@ -16,11 +16,12 @@ var hexColorRegex = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 // Labels serves label endpoints.
 type Labels struct {
 	update *application.UpdateLabel
+	delete *application.DeleteLabel
 }
 
 // NewLabels builds the handler.
-func NewLabels(update *application.UpdateLabel) *Labels {
-	return &Labels{update: update}
+func NewLabels(update *application.UpdateLabel, delete *application.DeleteLabel) *Labels {
+	return &Labels{update: update, delete: delete}
 }
 
 type updateLabelRequest struct {
@@ -71,4 +72,25 @@ func (h *Labels) Update(w http.ResponseWriter, r *http.Request) {
 		Name:    label.Name,
 		Color:   label.Color,
 	})
+}
+
+// Delete handles DELETE /labels/{id}.
+func (h *Labels) Delete(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		RespondError(w, http.StatusNotFound, CodeNotFound, nil)
+		return
+	}
+
+	err = h.delete.Execute(r.Context(), id)
+	if errors.Is(err, board.ErrLabelNotFound) {
+		RespondError(w, http.StatusNotFound, "label_not_found", nil)
+		return
+	}
+	if err != nil {
+		RespondError(w, http.StatusInternalServerError, CodeInternalError, nil)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
 }

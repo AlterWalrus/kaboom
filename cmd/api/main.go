@@ -83,6 +83,7 @@ func run() error {
 	)
 	labels := handlers.NewLabels(
 		application.NewUpdateLabel(boardRepository),
+		application.NewDeleteLabel(boardRepository),
 	)
 
 	srv := &http.Server{

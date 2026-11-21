@@ -1,0 +1,22 @@
+package application
+
+import (
+	"context"
+
+	"kanban-dashboard/internal/domain/board"
+)
+
+// DeleteLabel removes a label.
+type DeleteLabel struct {
+	repo board.Repository
+}
+
+// NewDeleteLabel builds the use case.
+func NewDeleteLabel(repo board.Repository) *DeleteLabel {
+	return &DeleteLabel{repo: repo}
+}
+
+// Execute removes the label by id.
+func (uc *DeleteLabel) Execute(ctx context.Context, labelID int64) error {
+	return uc.repo.DeleteLabel(ctx, labelID)
+}

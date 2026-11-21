@@ -61,6 +61,9 @@ type Repository interface {
 	// UpdateLabel modifies the name and/or color of a label.
 	UpdateLabel(ctx context.Context, labelID int64, name, color *string) (Label, error)
 
+	// DeleteLabel removes a label by id.
+	DeleteLabel(ctx context.Context, labelID int64) error
+
 	// FindAssignee returns the user a task can be assigned to, or
 	// ErrUserNotFound.
 	FindAssignee(ctx context.Context, userID int64) (Assignee, error)

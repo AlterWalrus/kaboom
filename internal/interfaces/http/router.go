@@ -61,6 +61,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	mux.HandleFunc("GET /users", deps.Users.List)
 	mux.HandleFunc("GET /auth/me", deps.Auth.Me)
 	mux.HandleFunc("PUT /labels/{id}", deps.Labels.Update)
+	mux.HandleFunc("DELETE /labels/{id}", deps.Labels.Delete)
 	return logRequests(cors(deps.Origin, jsonErrors(mux)))
 }
 

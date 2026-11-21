@@ -58,6 +58,12 @@ type Repository interface {
 	// FindUser returns one user by id, or ErrUserNotFound.
 	FindUser(ctx context.Context, userID int64) (User, error)
 
+	// FindUserByEmail returns one user by email, or ErrUserNotFound.
+	FindUserByEmail(ctx context.Context, email string) (User, error)
+
+	// CreateUser stores a new user and returns it with database defaults applied.
+	CreateUser(ctx context.Context, user User) (User, error)
+
 	// UpdateLabel modifies the name and/or color of a label.
 	UpdateLabel(ctx context.Context, labelID int64, name, color *string) (Label, error)
 

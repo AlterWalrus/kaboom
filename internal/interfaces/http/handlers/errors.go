@@ -27,6 +27,9 @@ const (
 	CodeWipLimitReached   = "wip_limit_reached"
 	CodeStageInUse        = "stage_in_use"
 	CodeStageOrderInvalid = "stage_order_invalid"
+	CodeUserNameTaken     = "user_name_taken"
+	CodeEmailTaken        = "email_taken"
+	CodeInvalidCredentials = "invalid_credentials"
 )
 
 var errorMessages = map[string]string{
@@ -47,6 +50,9 @@ var errorMessages = map[string]string{
 	CodeWipLimitReached:   "La etapa alcanzó su límite WIP.",
 	CodeStageInUse:        "La etapa tiene tareas o historial asociado.",
 	CodeStageOrderInvalid: "El orden de etapas no es válido.",
+	CodeUserNameTaken:     "El nombre de usuario ya está en uso.",
+	CodeEmailTaken:        "El correo electrónico ya está registrado.",
+	CodeInvalidCredentials: "Las credenciales no son válidas.",
 }
 
 // ErrorBody is the object carried inside the "error" key of every failure.
@@ -104,6 +110,33 @@ func respondDomainError(w http.ResponseWriter, err error, ids errorIDs) bool {
 		return true
 	case errors.Is(err, board.ErrPriorityNotFound):
 		RespondError(w, http.StatusBadRequest, CodeInvalidPriority, idDetails("priority_id", ids.PriorityID))
+		return true
+	case errors.Is(err, board.ErrInvalidCredentials):
+		RespondError(w, http.StatusUnauthorized, CodeInvalidCredentials, nil)
+		return true
+	}
+
+	var userNameTaken *board.UserNameTakenError
+	if errors.As(err, &userNameTaken) {
+		RespondError(w, http.StatusConflict, CodeUserNameTaken, map[string]any{
+			"user_name": userNameTaken.UserName,
+		})
+		return true
+	}
+	if errors.Is(err, board.ErrUserNameTaken) {
+		RespondError(w, http.StatusConflict, CodeUserNameTaken, nil)
+		return true
+	}
+
+	var emailTaken *board.EmailTakenError
+	if errors.As(err, &emailTaken) {
+		RespondError(w, http.StatusConflict, CodeEmailTaken, map[string]any{
+			"email": emailTaken.Email,
+		})
+		return true
+	}
+	if errors.Is(err, board.ErrEmailTaken) {
+		RespondError(w, http.StatusConflict, CodeEmailTaken, nil)
 		return true
 	}
 

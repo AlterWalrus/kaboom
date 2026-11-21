@@ -51,14 +51,8 @@ ORDER BY position, id`
 INSERT INTO task_movement (task_id, user_id, from_stage_id, to_stage_id)
 VALUES (?, ?, ?, ?)`
 
-	findPrioritySQL = "SELECT id, priority_name, level, color FROM priority WHERE id = ?"
-	findAssigneeSQL = "SELECT id, user_name FROM `user` WHERE id = ?"
+	findPrioritySQL   = "SELECT id, priority_name, level, color FROM priority WHERE id = ?"
 	listPrioritiesSQL = "SELECT id, priority_name, level, color FROM priority ORDER BY level ASC"
-	listUsersSQL = "SELECT id, user_name, email, created_at FROM `user` ORDER BY user_name ASC"
-	findUserSQL = "SELECT id, user_name, email, created_at FROM `user` WHERE id = ?"
-	findLabelSQL   = "SELECT id, board_id, name, color FROM label WHERE id = ?"
-	updateLabelSQL = "UPDATE label SET name = COALESCE(?, name), color = COALESCE(?, color) WHERE id = ?"
-	deleteLabelSQL = "DELETE FROM label WHERE id = ?"
 )
 
 // FindTask returns one live task, expanded with priority, assignee and labels.
@@ -521,104 +515,6 @@ func (r *BoardRepository) ListPriorities(ctx context.Context) ([]board.Priority,
 		return nil, fmt.Errorf("iterate priorities: %w", err)
 	}
 	return priorities, nil
-}
-
-// ListUsers returns every registered user ordered by user_name.
-func (r *BoardRepository) ListUsers(ctx context.Context) ([]board.User, error) {
-	rows, err := r.db.QueryContext(ctx, listUsersSQL)
-	if err != nil {
-		return nil, fmt.Errorf("list users: %w", err)
-	}
-	defer rows.Close()
-
-	var users []board.User
-	for rows.Next() {
-		var u board.User
-		if err := rows.Scan(&u.ID, &u.UserName, &u.Email, &u.CreatedAt); err != nil {
-			return nil, fmt.Errorf("scan user: %w", err)
-		}
-		users = append(users, u)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate users: %w", err)
-	}
-	return users, nil
-}
-
-// FindUser returns one registered user by id.
-func (r *BoardRepository) FindUser(ctx context.Context, userID int64) (board.User, error) {
-	var u board.User
-	err := r.db.QueryRowContext(ctx, findUserSQL, userID).Scan(&u.ID, &u.UserName, &u.Email, &u.CreatedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return board.User{}, board.ErrUserNotFound
-	}
-	if err != nil {
-		return board.User{}, fmt.Errorf("find user %d: %w", userID, err)
-	}
-	return u, nil
-}
-
-// UpdateLabel updates an existing label.
-func (r *BoardRepository) UpdateLabel(ctx context.Context, labelID int64, name, color *string) (board.Label, error) {
-	res, err := r.db.ExecContext(ctx, updateLabelSQL, name, color, labelID)
-	if err != nil {
-		if strings.Contains(err.Error(), "1062") || strings.Contains(err.Error(), "Duplicate entry") {
-			return board.Label{}, board.ErrLabelNameTaken
-		}
-		return board.Label{}, fmt.Errorf("update label %d: %w", labelID, err)
-	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return board.Label{}, fmt.Errorf("check affected rows: %w", err)
-	}
-	if affected == 0 {
-		// Check if it exists
-		var exists int
-		if err := r.db.QueryRowContext(ctx, "SELECT 1 FROM label WHERE id = ?", labelID).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
-			return board.Label{}, board.ErrLabelNotFound
-		}
-	}
-
-	var l board.Label
-	err = r.db.QueryRowContext(ctx, findLabelSQL, labelID).Scan(&l.ID, &l.BoardID, &l.Name, &l.Color)
-	if errors.Is(err, sql.ErrNoRows) {
-		return board.Label{}, board.ErrLabelNotFound
-	}
-	if err != nil {
-		return board.Label{}, fmt.Errorf("find updated label: %w", err)
-	}
-	return l, nil
-}
-
-// DeleteLabel removes a label.
-func (r *BoardRepository) DeleteLabel(ctx context.Context, labelID int64) error {
-	res, err := r.db.ExecContext(ctx, deleteLabelSQL, labelID)
-	if err != nil {
-		return fmt.Errorf("delete label %d: %w", labelID, err)
-	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("check affected rows: %w", err)
-	}
-	if affected == 0 {
-		return board.ErrLabelNotFound
-	}
-	return nil
-}
-
-// FindAssignee returns the user a task can be assigned to.
-func (r *BoardRepository) FindAssignee(ctx context.Context, userID int64) (board.Assignee, error) {
-	var assignee board.Assignee
-
-	err := r.db.QueryRowContext(ctx, findAssigneeSQL, userID).Scan(&assignee.ID, &assignee.Name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return board.Assignee{}, board.ErrUserNotFound
-	}
-	if err != nil {
-		return board.Assignee{}, fmt.Errorf("find user %d: %w", userID, err)
-	}
-
-	return assignee, nil
 }
 
 // findTask reads one live task and its labels.

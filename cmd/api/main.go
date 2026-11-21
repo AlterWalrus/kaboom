@@ -13,6 +13,7 @@ import (
 	"kanban-dashboard/internal/application"
 	"kanban-dashboard/internal/infrastructure/config"
 	"kanban-dashboard/internal/infrastructure/persistence/mysql"
+	"kanban-dashboard/internal/infrastructure/security"
 	apihttp "kanban-dashboard/internal/interfaces/http"
 	"kanban-dashboard/internal/interfaces/http/handlers"
 )
@@ -78,8 +79,13 @@ func run() error {
 	users := handlers.NewUsers(
 		application.NewListUsers(boardRepository),
 	)
+	tokenService := security.NewTokenService(cfg.JWTSecret)
+	hasher := security.NewBcryptHasher()
+
 	auth := handlers.NewAuth(
 		application.NewGetCurrentUser(boardRepository),
+		application.NewRegisterUser(boardRepository, tokenService, hasher),
+		application.NewLoginUser(boardRepository, tokenService, hasher),
 	)
 	labels := handlers.NewLabels(
 		application.NewUpdateLabel(boardRepository),

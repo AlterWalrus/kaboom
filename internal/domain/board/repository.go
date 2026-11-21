@@ -52,6 +52,9 @@ type Repository interface {
 	// ListPriorities returns every catalogue entry ordered by level.
 	ListPriorities(ctx context.Context) ([]Priority, error)
 
+	// ListUsers returns every registered user ordered by user_name.
+	ListUsers(ctx context.Context) ([]User, error)
+
 	// FindAssignee returns the user a task can be assigned to, or
 	// ErrUserNotFound.
 	FindAssignee(ctx context.Context, userID int64) (Assignee, error)

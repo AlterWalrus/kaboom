@@ -75,6 +75,9 @@ func run() error {
 	priorities := handlers.NewPriorities(
 		application.NewListPriorities(boardRepository),
 	)
+	users := handlers.NewUsers(
+		application.NewListUsers(boardRepository),
+	)
 
 	srv := &http.Server{
 		Addr: ":" + cfg.AppPort,
@@ -86,6 +89,7 @@ func run() error {
 			History: history,
 			Metrics: metrics,
 			Priorities: priorities,
+			Users:   users,
 			Origin:  cfg.CORSOrigin,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,

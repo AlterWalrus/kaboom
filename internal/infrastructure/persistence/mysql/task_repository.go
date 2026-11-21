@@ -54,6 +54,7 @@ VALUES (?, ?, ?, ?)`
 	findPrioritySQL = "SELECT id, priority_name, level, color FROM priority WHERE id = ?"
 	findAssigneeSQL = "SELECT id, user_name FROM `user` WHERE id = ?"
 	listPrioritiesSQL = "SELECT id, priority_name, level, color FROM priority ORDER BY level ASC"
+	listUsersSQL = "SELECT id, user_name, email, created_at FROM `user` ORDER BY user_name ASC"
 )
 
 // FindTask returns one live task, expanded with priority, assignee and labels.
@@ -516,6 +517,28 @@ func (r *BoardRepository) ListPriorities(ctx context.Context) ([]board.Priority,
 		return nil, fmt.Errorf("iterate priorities: %w", err)
 	}
 	return priorities, nil
+}
+
+// ListUsers returns every registered user ordered by user_name.
+func (r *BoardRepository) ListUsers(ctx context.Context) ([]board.User, error) {
+	rows, err := r.db.QueryContext(ctx, listUsersSQL)
+	if err != nil {
+		return nil, fmt.Errorf("list users: %w", err)
+	}
+	defer rows.Close()
+
+	var users []board.User
+	for rows.Next() {
+		var u board.User
+		if err := rows.Scan(&u.ID, &u.UserName, &u.Email, &u.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan user: %w", err)
+		}
+		users = append(users, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate users: %w", err)
+	}
+	return users, nil
 }
 
 // FindAssignee returns the user a task can be assigned to.

@@ -53,6 +53,7 @@ VALUES (?, ?, ?, ?)`
 
 	findPrioritySQL = "SELECT id, priority_name, level, color FROM priority WHERE id = ?"
 	findAssigneeSQL = "SELECT id, user_name FROM `user` WHERE id = ?"
+	listPrioritiesSQL = "SELECT id, priority_name, level, color FROM priority ORDER BY level ASC"
 )
 
 // FindTask returns one live task, expanded with priority, assignee and labels.
@@ -493,6 +494,28 @@ func (r *BoardRepository) FindPriority(ctx context.Context, priorityID int64) (b
 	}
 
 	return priority, nil
+}
+
+// ListPriorities returns the catalogue entries ordered by level.
+func (r *BoardRepository) ListPriorities(ctx context.Context) ([]board.Priority, error) {
+	rows, err := r.db.QueryContext(ctx, listPrioritiesSQL)
+	if err != nil {
+		return nil, fmt.Errorf("list priorities: %w", err)
+	}
+	defer rows.Close()
+
+	var priorities []board.Priority
+	for rows.Next() {
+		var p board.Priority
+		if err := rows.Scan(&p.ID, &p.Name, &p.Level, &p.Color); err != nil {
+			return nil, fmt.Errorf("scan priority: %w", err)
+		}
+		priorities = append(priorities, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate priorities: %w", err)
+	}
+	return priorities, nil
 }
 
 // FindAssignee returns the user a task can be assigned to.

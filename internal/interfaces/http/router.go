@@ -18,6 +18,7 @@ type Dependencies struct {
 	Tasks   *handlers.Tasks
 	History *handlers.History
 	Metrics *handlers.Metrics
+	Priorities *handlers.Priorities
 	// Origin is the single browser origin allowed by CORS.
 	Origin string
 }
@@ -53,7 +54,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	mux.HandleFunc("GET /boards/{id}/activity", deps.History.Activity)
 
 	mux.HandleFunc("GET /boards/{id}/metrics", deps.Metrics.Get)
-
+	mux.HandleFunc("GET /priorities", deps.Priorities.List)
 	return logRequests(cors(deps.Origin, jsonErrors(mux)))
 }
 

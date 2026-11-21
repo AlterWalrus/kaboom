@@ -72,6 +72,9 @@ func run() error {
 	metrics := handlers.NewMetrics(
 		application.NewGetMetrics(boardRepository),
 	)
+	priorities := handlers.NewPriorities(
+		application.NewListPriorities(boardRepository),
+	)
 
 	srv := &http.Server{
 		Addr: ":" + cfg.AppPort,
@@ -82,6 +85,7 @@ func run() error {
 			Tasks:   tasks,
 			History: history,
 			Metrics: metrics,
+			Priorities: priorities,
 			Origin:  cfg.CORSOrigin,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,

@@ -49,6 +49,9 @@ type Repository interface {
 	// FindPriority returns catalogue entry, or ErrPriorityNotFound.
 	FindPriority(ctx context.Context, priorityID int64) (Priority, error)
 
+	// ListPriorities returns every catalogue entry ordered by level.
+	ListPriorities(ctx context.Context) ([]Priority, error)
+
 	// FindAssignee returns the user a task can be assigned to, or
 	// ErrUserNotFound.
 	FindAssignee(ctx context.Context, userID int64) (Assignee, error)

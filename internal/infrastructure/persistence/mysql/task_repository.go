@@ -94,7 +94,7 @@ func (r *BoardRepository) CreateTask(ctx context.Context, task board.Task, posit
 		return board.Task{}, err
 	}
 
-	if limit > 0 && len(ids) >= limit {
+	if board.WipLimit(limit).Reached(len(ids)) {
 		return board.Task{}, &board.WipLimitReachedError{
 			StageID: task.StageID,
 			Limit:   limit,
@@ -405,7 +405,7 @@ func (r *BoardRepository) moveTask(ctx context.Context, taskID, stageID int64, p
 	}
 
 	limit := stages[stageID].wipLimit
-	if changed && limit > 0 && len(targetTasks) >= limit {
+	if changed && board.WipLimit(limit).Reached(len(targetTasks)) {
 		return board.Task{}, &board.WipLimitReachedError{
 			StageID: stageID,
 			Limit:   limit,

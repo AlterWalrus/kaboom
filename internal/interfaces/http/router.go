@@ -70,6 +70,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	mux.HandleFunc("GET /priorities", protected(deps.Priorities.List))
 	mux.HandleFunc("GET /users", protected(deps.Users.List))
 	mux.HandleFunc("GET /auth/me", protected(deps.Auth.Me))
+	mux.HandleFunc("POST /boards/{id}/labels", protected(deps.Labels.Create))
 	mux.HandleFunc("PUT /labels/{id}", protected(deps.Labels.Update))
 	mux.HandleFunc("DELETE /labels/{id}", protected(deps.Labels.Delete))
 

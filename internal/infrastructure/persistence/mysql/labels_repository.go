@@ -12,15 +12,62 @@ import (
 
 const (
 	findLabelSQL   = "SELECT id, board_id, name, color FROM label WHERE id = ?"
+	insertLabelSQL = "INSERT INTO label (board_id, name, color) VALUES (?, ?, ?)"
 	updateLabelSQL = "UPDATE label SET name = COALESCE(?, name), color = COALESCE(?, color) WHERE id = ?"
 	deleteLabelSQL = "DELETE FROM label WHERE id = ?"
 )
+
+// CreateLabel stores a new label on its board. It locks the board so a
+// concurrent creation cannot slip past the unique (board_id, name) index, and
+// records the label_added action in the same transaction.
+func (r *BoardRepository) CreateLabel(ctx context.Context, label board.Label) (board.Label, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return board.Label{}, fmt.Errorf("begin create label: %w", err)
+	}
+	defer tx.Rollback()
+
+	if err := lockBoard(ctx, tx, label.BoardID); err != nil {
+		return board.Label{}, err
+	}
+
+	result, err := tx.ExecContext(ctx, insertLabelSQL, label.BoardID, label.Name, label.Color)
+	if err != nil {
+		if strings.Contains(err.Error(), "1062") || strings.Contains(err.Error(), "Duplicate entry") {
+			return board.Label{}, &board.LabelNameTakenError{Name: label.Name}
+		}
+		return board.Label{}, fmt.Errorf("insert label: %w", err)
+	}
+
+	id, err := result.LastInsertId()
+	if err != nil {
+		return board.Label{}, fmt.Errorf("label id: %w", err)
+	}
+
+	if err := logAction(ctx, tx, label.BoardID, nil, nil, board.ActionLabelAdded, map[string]any{
+		"label_id": id,
+		"name":     label.Name,
+		"color":    label.Color,
+	}); err != nil {
+		return board.Label{}, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return board.Label{}, fmt.Errorf("commit create label: %w", err)
+	}
+
+	label.ID = id
+	return label, nil
+}
 
 // UpdateLabel updates an existing label.
 func (r *BoardRepository) UpdateLabel(ctx context.Context, labelID int64, name, color *string) (board.Label, error) {
 	res, err := r.db.ExecContext(ctx, updateLabelSQL, name, color, labelID)
 	if err != nil {
 		if strings.Contains(err.Error(), "1062") || strings.Contains(err.Error(), "Duplicate entry") {
+			if name != nil {
+				return board.Label{}, &board.LabelNameTakenError{Name: *name}
+			}
 			return board.Label{}, board.ErrLabelNameTaken
 		}
 		return board.Label{}, fmt.Errorf("update label %d: %w", labelID, err)

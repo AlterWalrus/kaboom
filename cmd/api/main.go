@@ -88,6 +88,7 @@ func run() error {
 		application.NewLoginUser(boardRepository, tokenService, hasher),
 	)
 	labels := handlers.NewLabels(
+		application.NewCreateLabel(boardRepository),
 		application.NewUpdateLabel(boardRepository),
 		application.NewDeleteLabel(boardRepository),
 	)

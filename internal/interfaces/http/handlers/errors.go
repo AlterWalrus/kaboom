@@ -24,6 +24,8 @@ const (
 	CodeUserNotFound       = "user_not_found"
 	CodeInvalidPriority    = "invalid_priority"
 	CodeLabelNotInBoard    = "label_not_in_board"
+	CodeLabelNotFound      = "label_not_found"
+	CodeLabelNameTaken     = "label_name_taken"
 	CodeStageNotInBoard    = "stage_not_in_board"
 	CodeUseMoveEndpoint    = "use_move_endpoint"
 	CodeWipLimitExceeded   = "wip_limit_exceeded"
@@ -50,6 +52,8 @@ var errorMessages = map[string]string{
 	CodeUserNotFound:       "El usuario no existe.",
 	CodeInvalidPriority:    "La prioridad no existe.",
 	CodeLabelNotInBoard:    "Alguna etiqueta no pertenece al tablero.",
+	CodeLabelNotFound:      "La etiqueta no existe.",
+	CodeLabelNameTaken:     "Ya existe una etiqueta con ese nombre en el tablero.",
 	CodeStageNotInBoard:    "La etapa no pertenece al tablero de la tarea.",
 	CodeUseMoveEndpoint:    "Para cambiar de etapa use el endpoint de movimiento.",
 	CodeWipLimitExceeded:   "El límite WIP no puede ser menor que las tareas actuales de la etapa.",
@@ -96,6 +100,7 @@ type errorIDs struct {
 	TaskID     int64
 	UserID     int64
 	PriorityID int64
+	LabelID    int64
 }
 
 // respondDomainError maps domain errors onto the catalogue in docs/api.md. It
@@ -116,6 +121,9 @@ func respondDomainError(w http.ResponseWriter, err error, ids errorIDs) bool {
 		return true
 	case errors.Is(err, board.ErrPriorityNotFound):
 		RespondError(w, http.StatusBadRequest, CodeInvalidPriority, idDetails("priority_id", ids.PriorityID))
+		return true
+	case errors.Is(err, board.ErrLabelNotFound):
+		RespondError(w, http.StatusNotFound, CodeLabelNotFound, idDetails("label_id", ids.LabelID))
 		return true
 	case errors.Is(err, board.ErrInvalidCredentials):
 		RespondError(w, http.StatusUnauthorized, CodeInvalidCredentials, nil)
@@ -143,6 +151,18 @@ func respondDomainError(w http.ResponseWriter, err error, ids errorIDs) bool {
 	}
 	if errors.Is(err, board.ErrEmailTaken) {
 		RespondError(w, http.StatusConflict, CodeEmailTaken, nil)
+		return true
+	}
+
+	var labelName *board.LabelNameTakenError
+	if errors.As(err, &labelName) {
+		RespondError(w, http.StatusConflict, CodeLabelNameTaken, map[string]any{
+			"name": labelName.Name,
+		})
+		return true
+	}
+	if errors.Is(err, board.ErrLabelNameTaken) {
+		RespondError(w, http.StatusConflict, CodeLabelNameTaken, nil)
 		return true
 	}
 

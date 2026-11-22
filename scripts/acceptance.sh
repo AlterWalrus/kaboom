@@ -15,7 +15,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 BASE_URL=${BASE_URL:-http://localhost:8080}
-SECTIONS=${SECTIONS:-auth boards boardwrite stages tasks move history metrics health routing layering}
+SECTIONS=${SECTIONS:-auth boards boardwrite stages labels tasks move history metrics health routing layering}
 
 TMP=$(mktemp)
 AUTH_FILE=$(mktemp)
@@ -473,6 +473,95 @@ section_stages() {
 
     call PUT /boards/999/stages/order '{"stage_ids":[]}'
     check 'reorder on an unknown board answers 404' board_not_found "$(j '.error.code')"
+}
+
+# ---------------------------------------------------------------------------
+# labels: create, update and delete
+# ---------------------------------------------------------------------------
+
+section_labels() {
+    printf '\n== labels ==\n'
+
+    call POST /boards '{"board_name":"Labels"}'
+    label_board=$(j '.id')
+
+    call POST /boards/$label_board/labels '{"name":"bug","color":"#e03131"}'
+    check 'POST /boards/{id}/labels -> 201' 201 "$code"
+    check 'the created label echoes its name' bug "$(j '.name')"
+    check 'the created label echoes its color' '#e03131' "$(j '.color')"
+    check 'the created label echoes its board' "$label_board" "$(j '.board_id')"
+    check 'a label exposes exactly the documented keys' \
+        'board_id,color,id,name' "$(j 'keys | join(",")')"
+    bug=$(j '.id')
+
+    call POST /boards/$label_board/labels '{"name":"mejora"}'
+    check 'a label defaults its color' '#888888' "$(j '.color')"
+    mejora=$(j '.id')
+
+    call GET /boards/$label_board
+    check 'board detail lists labels ordered by name' 'bug,mejora' \
+        "$(j '[.labels[].name] | join(",")')"
+
+    call POST /boards/$label_board/labels '{"name":"BUG"}'
+    check 'a duplicate label name is a conflict' 409 "$code"
+    check 'the conflict reports label_name_taken' label_name_taken "$(j '.error.code')"
+    check 'the conflict echoes the name' BUG "$(j '.error.details.name')"
+
+    call POST /boards '{"board_name":"Otra junta"}'
+    other_labels=$(j '.id')
+    call POST /boards/$other_labels/labels '{"name":"bug"}'
+    check 'the same name is allowed on another board' 201 "$code"
+
+    call POST /boards/$label_board/labels '{"name":""}'
+    check 'a blank label name is rejected' 400 "$code"
+    check 'the blank name reports its field' name "$(j '.error.details.field')"
+    check 'the blank name reports required' required "$(j '.error.details.reason')"
+
+    call POST /boards/$label_board/labels '{"color":"#e03131"}'
+    check 'a missing label name is rejected' required "$(j '.error.details.reason')"
+
+    long=$(printf '%051d' 0 | tr '0' 'a')
+    call POST /boards/$label_board/labels "{\"name\":\"$long\"}"
+    check 'a 51 character label name is rejected' too_long "$(j '.error.details.reason')"
+
+    call POST /boards/$label_board/labels '{"name":"ok","color":"red"}'
+    check 'a non hex color is rejected' invalid_format "$(j '.error.details.reason')"
+    check 'the color error names its field' color "$(j '.error.details.field')"
+
+    call POST /boards/999/labels '{"name":"x"}'
+    check 'labels on an unknown board answer 404' board_not_found "$(j '.error.code')"
+
+    call POST /boards/abc/labels '{"name":"x"}'
+    check 'a non numeric board id answers 404' not_found "$(j '.error.code')"
+
+    call DELETE "/boards/$other_labels"
+    call POST /boards/$other_labels/labels '{"name":"x"}'
+    check 'labels on a soft-deleted board answer 404' board_not_found "$(j '.error.code')"
+
+    call PUT "/labels/$bug" '{"color":"#fd7e14"}'
+    check 'PUT /labels/{id} -> 200' 200 "$code"
+    check 'a label update keeps the name' bug "$(j '.name')"
+    check 'a label update stores the color' '#fd7e14' "$(j '.color')"
+
+    call PUT "/labels/$bug" '{"name":"mejora"}'
+    check 'renaming onto a taken name is a conflict' label_name_taken "$(j '.error.code')"
+    check 'the rename conflict echoes the name' mejora "$(j '.error.details.name')"
+
+    call PUT /labels/999 '{"color":"#000000"}'
+    check 'an unknown label update answers 404' label_not_found "$(j '.error.code')"
+    check 'the update error echoes the id' 999 "$(j '.error.details.label_id')"
+
+    call DELETE "/labels/$mejora"
+    check 'DELETE /labels/{id} -> 204' 204 "$code"
+
+    call DELETE /labels/999
+    check 'an unknown label delete answers 404' label_not_found "$(j '.error.code')"
+
+    call GET /boards/$label_board/activity
+    check 'creating a label writes label_added' 'label_added,label_added,board_created' \
+        "$(j '[.[].action_type] | join(",")')"
+    check 'the label entries carry their names' 'mejora,bug,' \
+        "$(j '[.[] | (.payload.name // "")] | join(",")')"
 }
 
 # ---------------------------------------------------------------------------

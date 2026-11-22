@@ -64,6 +64,12 @@ type Repository interface {
 	// CreateUser stores a new user and returns it with database defaults applied.
 	CreateUser(ctx context.Context, user User) (User, error)
 
+	// CreateLabel stores a new label on a board and returns it with database
+	// defaults applied. A duplicate name in the board reports
+	// ErrLabelNameTaken; a missing or soft-deleted board reports
+	// ErrBoardNotFound.
+	CreateLabel(ctx context.Context, label Label) (Label, error)
+
 	// UpdateLabel modifies the name and/or color of a label.
 	UpdateLabel(ctx context.Context, labelID int64, name, color *string) (Label, error)
 

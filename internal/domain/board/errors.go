@@ -7,11 +7,11 @@ import (
 
 // Sentinels the application layer maps onto HTTP 404 responses.
 var (
-	ErrBoardNotFound    = errors.New("board not found")
-	ErrStageNotFound    = errors.New("stage not found")
-	ErrTaskNotFound     = errors.New("task not found")
-	ErrPriorityNotFound = errors.New("priority not found")
-	ErrUserNotFound     = errors.New("user not found")
+	ErrBoardNotFound      = errors.New("board not found")
+	ErrStageNotFound      = errors.New("stage not found")
+	ErrTaskNotFound       = errors.New("task not found")
+	ErrPriorityNotFound   = errors.New("priority not found")
+	ErrUserNotFound       = errors.New("user not found")
 	ErrLabelNotFound      = errors.New("label not found")
 	ErrLabelNameTaken     = errors.New("label name taken")
 	ErrUserNameTaken      = errors.New("user name taken")
@@ -110,3 +110,15 @@ func (e *EmailTakenError) Is(target error) bool {
 	return target == ErrEmailTaken
 }
 
+// LabelNameTakenError reports that a label name is already used on the board.
+type LabelNameTakenError struct {
+	Name string
+}
+
+func (e *LabelNameTakenError) Error() string {
+	return fmt.Sprintf("label name %q is already taken", e.Name)
+}
+
+func (e *LabelNameTakenError) Is(target error) bool {
+	return target == ErrLabelNameTaken
+}

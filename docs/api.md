@@ -89,9 +89,9 @@ board (see §14).
 > **Implementation status.** Every endpoint in this table is part of the v1
 > contract. Boards, stages, tasks, history, metrics, health, auth, users and
 > priorities are implemented today, and every protected route checks the
-> `Authorization` header. The label slice is partially implemented: `PUT` and
-> `DELETE /labels/{id}` work, while `POST /boards/{id}/labels` and
-> `PUT /tasks/{id}/labels` still answer `404 not_found`.
+> `Authorization` header. The label slice is almost complete:
+> `POST /boards/{id}/labels`, `PUT /labels/{id}` and `DELETE /labels/{id}` work,
+> while `PUT /tasks/{id}/labels` still answers `404 not_found`.
 
 ---
 
@@ -909,9 +909,9 @@ Validation limits, all enforced server side: `board_name` 160, `description` 200
 `position` a non-negative integer capped at 1,000,000.
 
 `details` is machine readable: `code`, `field` and `reason` are stable English
-identifiers (`required`, `too_long`, `negative`, `too_large`, `count_mismatch`,
-`duplicate_id`, `missing_id`, `invalid_json`), so the frontend can branch on them
-instead of parsing `message`.
+identifiers (`required`, `too_long`, `too_short`, `invalid_format`, `negative`,
+`too_large`, `count_mismatch`, `duplicate_id`, `missing_id`, `invalid_json`), so
+the frontend can branch on them instead of parsing `message`.
 
 ---
 

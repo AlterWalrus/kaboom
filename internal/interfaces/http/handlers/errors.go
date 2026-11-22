@@ -14,19 +14,27 @@ const (
 	CodeMethodNotAllowed = "method_not_allowed"
 	CodeInternalError    = "internal_error"
 
-	CodeValidationError   = "validation_error"
-	CodeBoardNotFound     = "board_not_found"
-	CodeStageNotFound     = "stage_not_found"
-	CodeTaskNotFound      = "task_not_found"
-	CodeUserNotFound      = "user_not_found"
-	CodeInvalidPriority   = "invalid_priority"
-	CodeLabelNotInBoard   = "label_not_in_board"
-	CodeStageNotInBoard   = "stage_not_in_board"
-	CodeUseMoveEndpoint   = "use_move_endpoint"
-	CodeWipLimitExceeded  = "wip_limit_exceeded"
-	CodeWipLimitReached   = "wip_limit_reached"
-	CodeStageInUse        = "stage_in_use"
-	CodeStageOrderInvalid = "stage_order_invalid"
+	CodeMissingToken = "missing_token"
+	CodeInvalidToken = "invalid_token"
+
+	CodeValidationError    = "validation_error"
+	CodeBoardNotFound      = "board_not_found"
+	CodeStageNotFound      = "stage_not_found"
+	CodeTaskNotFound       = "task_not_found"
+	CodeUserNotFound       = "user_not_found"
+	CodeInvalidPriority    = "invalid_priority"
+	CodeLabelNotInBoard    = "label_not_in_board"
+	CodeLabelNotFound      = "label_not_found"
+	CodeLabelNameTaken     = "label_name_taken"
+	CodeStageNotInBoard    = "stage_not_in_board"
+	CodeUseMoveEndpoint    = "use_move_endpoint"
+	CodeWipLimitExceeded   = "wip_limit_exceeded"
+	CodeWipLimitReached    = "wip_limit_reached"
+	CodeStageInUse         = "stage_in_use"
+	CodeStageOrderInvalid  = "stage_order_invalid"
+	CodeUserNameTaken      = "user_name_taken"
+	CodeEmailTaken         = "email_taken"
+	CodeInvalidCredentials = "invalid_credentials"
 )
 
 var errorMessages = map[string]string{
@@ -34,19 +42,27 @@ var errorMessages = map[string]string{
 	CodeMethodNotAllowed: "Método no permitido.",
 	CodeInternalError:    "Ocurrió un error inesperado.",
 
-	CodeValidationError:   "Los datos enviados no son válidos.",
-	CodeBoardNotFound:     "El tablero no existe.",
-	CodeStageNotFound:     "La etapa no existe.",
-	CodeTaskNotFound:      "La tarea no existe.",
-	CodeUserNotFound:      "El usuario no existe.",
-	CodeInvalidPriority:   "La prioridad no existe.",
-	CodeLabelNotInBoard:   "Alguna etiqueta no pertenece al tablero.",
-	CodeStageNotInBoard:   "La etapa no pertenece al tablero de la tarea.",
-	CodeUseMoveEndpoint:   "Para cambiar de etapa use el endpoint de movimiento.",
-	CodeWipLimitExceeded:  "El límite WIP no puede ser menor que las tareas actuales de la etapa.",
-	CodeWipLimitReached:   "La etapa alcanzó su límite WIP.",
-	CodeStageInUse:        "La etapa tiene tareas o historial asociado.",
-	CodeStageOrderInvalid: "El orden de etapas no es válido.",
+	CodeMissingToken: "Falta el token de autenticación.",
+	CodeInvalidToken: "El token de autenticación no es válido.",
+
+	CodeValidationError:    "Los datos enviados no son válidos.",
+	CodeBoardNotFound:      "El tablero no existe.",
+	CodeStageNotFound:      "La etapa no existe.",
+	CodeTaskNotFound:       "La tarea no existe.",
+	CodeUserNotFound:       "El usuario no existe.",
+	CodeInvalidPriority:    "La prioridad no existe.",
+	CodeLabelNotInBoard:    "Alguna etiqueta no pertenece al tablero.",
+	CodeLabelNotFound:      "La etiqueta no existe.",
+	CodeLabelNameTaken:     "Ya existe una etiqueta con ese nombre en el tablero.",
+	CodeStageNotInBoard:    "La etapa no pertenece al tablero de la tarea.",
+	CodeUseMoveEndpoint:    "Para cambiar de etapa use el endpoint de movimiento.",
+	CodeWipLimitExceeded:   "El límite WIP no puede ser menor que las tareas actuales de la etapa.",
+	CodeWipLimitReached:    "La etapa alcanzó su límite WIP.",
+	CodeStageInUse:         "La etapa tiene tareas o historial asociado.",
+	CodeStageOrderInvalid:  "El orden de etapas no es válido.",
+	CodeUserNameTaken:      "El nombre de usuario ya está en uso.",
+	CodeEmailTaken:         "El correo electrónico ya está registrado.",
+	CodeInvalidCredentials: "Las credenciales no son válidas.",
 }
 
 // ErrorBody is the object carried inside the "error" key of every failure.
@@ -84,6 +100,7 @@ type errorIDs struct {
 	TaskID     int64
 	UserID     int64
 	PriorityID int64
+	LabelID    int64
 }
 
 // respondDomainError maps domain errors onto the catalogue in docs/api.md. It
@@ -104,6 +121,48 @@ func respondDomainError(w http.ResponseWriter, err error, ids errorIDs) bool {
 		return true
 	case errors.Is(err, board.ErrPriorityNotFound):
 		RespondError(w, http.StatusBadRequest, CodeInvalidPriority, idDetails("priority_id", ids.PriorityID))
+		return true
+	case errors.Is(err, board.ErrLabelNotFound):
+		RespondError(w, http.StatusNotFound, CodeLabelNotFound, idDetails("label_id", ids.LabelID))
+		return true
+	case errors.Is(err, board.ErrInvalidCredentials):
+		RespondError(w, http.StatusUnauthorized, CodeInvalidCredentials, nil)
+		return true
+	}
+
+	var userNameTaken *board.UserNameTakenError
+	if errors.As(err, &userNameTaken) {
+		RespondError(w, http.StatusConflict, CodeUserNameTaken, map[string]any{
+			"user_name": userNameTaken.UserName,
+		})
+		return true
+	}
+	if errors.Is(err, board.ErrUserNameTaken) {
+		RespondError(w, http.StatusConflict, CodeUserNameTaken, nil)
+		return true
+	}
+
+	var emailTaken *board.EmailTakenError
+	if errors.As(err, &emailTaken) {
+		RespondError(w, http.StatusConflict, CodeEmailTaken, map[string]any{
+			"email": emailTaken.Email,
+		})
+		return true
+	}
+	if errors.Is(err, board.ErrEmailTaken) {
+		RespondError(w, http.StatusConflict, CodeEmailTaken, nil)
+		return true
+	}
+
+	var labelName *board.LabelNameTakenError
+	if errors.As(err, &labelName) {
+		RespondError(w, http.StatusConflict, CodeLabelNameTaken, map[string]any{
+			"name": labelName.Name,
+		})
+		return true
+	}
+	if errors.Is(err, board.ErrLabelNameTaken) {
+		RespondError(w, http.StatusConflict, CodeLabelNameTaken, nil)
 		return true
 	}
 

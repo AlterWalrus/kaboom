@@ -10,6 +10,7 @@ type Config struct {
 	AppPort string
 	// CORSOrigin is the only browser origin allowed to call the API.
 	CORSOrigin string
+	JWTSecret  string
 	DB         DBConfig
 }
 
@@ -28,6 +29,7 @@ func Load() (Config, error) {
 	cfg := Config{
 		AppPort:    env("APP_PORT", "8080"),
 		CORSOrigin: env("CORS_ORIGIN", "http://localhost:5173"),
+		JWTSecret:  env("JWT_SECRET", "kaboom-jwt-secret-key-32-chars-long"),
 		DB: DBConfig{
 			Host:     env("DB_HOST", "localhost"),
 			Port:     env("DB_PORT", "3306"),

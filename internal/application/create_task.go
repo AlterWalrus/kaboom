@@ -31,6 +31,7 @@ type CreateTaskInput struct {
 	AssigneeID  *int64
 	LabelIDs    []int64
 	Position    *int
+	UserID      int64
 }
 
 // Execute validates the references the task needs and stores it.
@@ -66,5 +67,5 @@ func (uc *CreateTask) Execute(ctx context.Context, in CreateTaskInput) (board.Ta
 		Description: in.Description,
 		Priority:    priority,
 		Assignee:    assignee,
-	}, in.Position, in.LabelIDs)
+	}, in.Position, in.LabelIDs, in.UserID)
 }

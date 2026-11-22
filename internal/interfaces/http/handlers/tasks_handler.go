@@ -17,14 +17,14 @@ const (
 	maxPosition = 1_000_000
 )
 
-// Tasks serves the task endpoints. Label replacement lives with the labels
-// slice, and stage changes live in the move endpoint.
+// Tasks serves the task endpoints. Stage changes live in the move endpoint.
 type Tasks struct {
-	create *application.CreateTask
-	get    *application.GetTask
-	update *application.UpdateTask
-	move   *application.MoveTask
-	remove *application.DeleteTask
+	create        *application.CreateTask
+	get           *application.GetTask
+	update        *application.UpdateTask
+	move          *application.MoveTask
+	replaceLabels *application.ReplaceTaskLabels
+	remove        *application.DeleteTask
 }
 
 // NewTasks builds the handler around its use cases.
@@ -33,9 +33,17 @@ func NewTasks(
 	get *application.GetTask,
 	update *application.UpdateTask,
 	move *application.MoveTask,
+	replaceLabels *application.ReplaceTaskLabels,
 	remove *application.DeleteTask,
 ) *Tasks {
-	return &Tasks{create: create, get: get, update: update, move: move, remove: remove}
+	return &Tasks{
+		create:        create,
+		get:           get,
+		update:        update,
+		move:          move,
+		replaceLabels: replaceLabels,
+		remove:        remove,
+	}
 }
 
 type createTaskRequest struct {
@@ -87,6 +95,7 @@ func (h *Tasks) Create(w http.ResponseWriter, r *http.Request) {
 		AssigneeID:  req.AssigneeID,
 		LabelIDs:    req.LabelIDs,
 		Position:    req.Position,
+		UserID:      currentUserID(r),
 	})
 	if err != nil {
 		if respondDomainError(w, err, errorIDs{
@@ -156,7 +165,7 @@ func (h *Tasks) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	input := application.UpdateTaskInput{TaskID: taskID}
+	input := application.UpdateTaskInput{TaskID: taskID, UserID: currentUserID(r)}
 
 	if req.Title != nil {
 		title := strings.TrimSpace(*req.Title)
@@ -211,6 +220,50 @@ func (h *Tasks) Update(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, newTaskResponse(task))
 }
 
+type replaceLabelsRequest struct {
+	LabelIDs *[]int64 `json:"label_ids"`
+}
+
+// ReplaceLabels answers PUT /tasks/{id}/labels. The whole set is replaced, so
+// an empty array detaches every label.
+func (h *Tasks) ReplaceLabels(w http.ResponseWriter, r *http.Request) {
+	taskID, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+
+	var req replaceLabelsRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+
+	if req.LabelIDs == nil {
+		respondField(w, "label_ids", "required")
+		return
+	}
+	for _, id := range *req.LabelIDs {
+		if id <= 0 {
+			respondField(w, "label_ids", "negative")
+			return
+		}
+	}
+
+	task, err := h.replaceLabels.Execute(r.Context(), application.ReplaceTaskLabelsInput{
+		TaskID:   taskID,
+		LabelIDs: *req.LabelIDs,
+	})
+	if err != nil {
+		if respondDomainError(w, err, errorIDs{TaskID: taskID}) {
+			return
+		}
+		log.Printf("replace labels of task %d: %v", taskID, err)
+		RespondError(w, http.StatusInternalServerError, CodeInternalError, nil)
+		return
+	}
+
+	respondJSON(w, http.StatusOK, newTaskResponse(task))
+}
+
 // Move answers POST /tasks/{id}/move. The stage must belong to the task's
 // board; the WIP check only applies when the stage actually changes.
 func (h *Tasks) Move(w http.ResponseWriter, r *http.Request) {
@@ -240,6 +293,7 @@ func (h *Tasks) Move(w http.ResponseWriter, r *http.Request) {
 		TaskID:   taskID,
 		StageID:  *req.StageID,
 		Position: req.Position,
+		UserID:   currentUserID(r),
 	})
 	if err != nil {
 		if respondDomainError(w, err, errorIDs{TaskID: taskID, StageID: *req.StageID}) {
@@ -260,7 +314,7 @@ func (h *Tasks) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.remove.Execute(r.Context(), taskID); err != nil {
+	if err := h.remove.Execute(r.Context(), taskID, currentUserID(r)); err != nil {
 		if respondDomainError(w, err, errorIDs{TaskID: taskID}) {
 			return
 		}

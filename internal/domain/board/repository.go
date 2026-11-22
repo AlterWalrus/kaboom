@@ -13,12 +13,13 @@ type Repository interface {
 	FindBoardDetail(ctx context.Context, boardID int64) (BoardDetail, error)
 
 	// CreateBoard stores a new board and returns it with database defaults
-	// (timestamps) applied.
-	CreateBoard(ctx context.Context, board Board) (Board, error)
+	// (timestamps) applied. userID is the authenticated actor recorded on the
+	// activity entry.
+	CreateBoard(ctx context.Context, board Board, userID int64) (Board, error)
 
 	// UpdateBoard writes only the fields that were provided; nil means "leave it
 	// alone". A missing or soft-deleted board reports ErrBoardNotFound.
-	UpdateBoard(ctx context.Context, boardID int64, name, description *string) error
+	UpdateBoard(ctx context.Context, boardID int64, name, description *string, userID int64) error
 
 	// DeleteBoard soft deletes a board: it disappears from every read while its
 	// rows stay for history.
@@ -31,23 +32,57 @@ type Repository interface {
 	// CreateTask inserts a task in its stage, at the given index (nil appends),
 	// and links the labels. The WIP check and the position renumbering happen
 	// inside one transaction.
-	CreateTask(ctx context.Context, task Task, position *int, labelIDs []int64) (Task, error)
+	CreateTask(ctx context.Context, task Task, position *int, labelIDs []int64, userID int64) (Task, error)
 
 	// UpdateTask writes the fields present in the patch. A stage change is not
 	// part of the patch: that is MoveTask's job.
-	UpdateTask(ctx context.Context, taskID int64, patch TaskPatch) (Task, error)
+	UpdateTask(ctx context.Context, taskID int64, patch TaskPatch, userID int64) (Task, error)
 
 	// MoveTask moves a task to another stage of the same board, or reorders it
 	// inside its current stage when the target is the current one. The WIP check
 	// on the target, both renumbers and the movement record happen in one
 	// transaction.
-	MoveTask(ctx context.Context, taskID, stageID int64, position *int, userID *int64) (Task, error)
+	MoveTask(ctx context.Context, taskID, stageID int64, position *int, userID int64) (Task, error)
+
+	// ReplaceTaskLabels swaps the task's whole label set for the given ids,
+	// which must all belong to the task's board. An empty list detaches every
+	// label. The task and its board must be live.
+	ReplaceTaskLabels(ctx context.Context, taskID int64, labelIDs []int64) (Task, error)
 
 	// DeleteTask soft deletes a task and keeps the remaining positions dense.
-	DeleteTask(ctx context.Context, taskID int64) error
+	DeleteTask(ctx context.Context, taskID int64, userID int64) error
 
 	// FindPriority returns catalogue entry, or ErrPriorityNotFound.
 	FindPriority(ctx context.Context, priorityID int64) (Priority, error)
+
+	// ListPriorities returns every catalogue entry ordered by level.
+	ListPriorities(ctx context.Context) ([]Priority, error)
+
+	// ListUsers returns every registered user ordered by user_name.
+	ListUsers(ctx context.Context) ([]User, error)
+
+	// FindUser returns one user by id, or ErrUserNotFound.
+	FindUser(ctx context.Context, userID int64) (User, error)
+
+	// FindUserByEmail returns one user by email, or ErrUserNotFound.
+	FindUserByEmail(ctx context.Context, email string) (User, error)
+
+	// CreateUser stores a new user and returns it with database defaults applied.
+	CreateUser(ctx context.Context, user User) (User, error)
+
+	// CreateLabel stores a new label on a board and returns it with database
+	// defaults applied. A duplicate name in the board reports
+	// ErrLabelNameTaken; a missing or soft-deleted board reports
+	// ErrBoardNotFound.
+	CreateLabel(ctx context.Context, label Label, userID int64) (Label, error)
+
+	// UpdateLabel modifies the name and/or color of a label. A label whose
+	// board was soft deleted reports ErrLabelNotFound, like every other child.
+	UpdateLabel(ctx context.Context, labelID int64, name, color *string) (Label, error)
+
+	// DeleteLabel removes a label and records the label_removed action. A
+	// label whose board was soft deleted reports ErrLabelNotFound.
+	DeleteLabel(ctx context.Context, labelID int64, userID int64) error
 
 	// FindAssignee returns the user a task can be assigned to, or
 	// ErrUserNotFound.
@@ -63,14 +98,14 @@ type Repository interface {
 	FindStage(ctx context.Context, stageID int64) (StageView, error)
 
 	// CreateStage appends a stage at the end of the workflow.
-	CreateStage(ctx context.Context, stage Stage) (StageView, error)
+	CreateStage(ctx context.Context, stage Stage, userID int64) (StageView, error)
 
 	// UpdateStage persists the stage name and WIP limit. Position is not
 	// touched: ordering goes through ReorderStages.
-	UpdateStage(ctx context.Context, stage Stage) (StageView, error)
+	UpdateStage(ctx context.Context, stage Stage, userID int64) (StageView, error)
 
 	// DeleteStage removes a stage and keeps the remaining positions dense.
-	DeleteStage(ctx context.Context, stageID int64) error
+	DeleteStage(ctx context.Context, stageID int64, userID int64) error
 
 	// ReorderStages rewrites positions to match the given order and returns the
 	// stages in their new order.

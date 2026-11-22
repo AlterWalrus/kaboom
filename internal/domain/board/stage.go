@@ -12,6 +12,12 @@ func (l WipLimit) WouldExclude(tasks int) bool {
 	return l > 0 && int(l) < tasks
 }
 
+// Reached reports whether the stage already holds its limit, which is what
+// blocks a task from entering it. Zero means unlimited, so it is never reached.
+func (l WipLimit) Reached(tasks int) bool {
+	return l > 0 && tasks >= int(l)
+}
+
 // Stage is a workflow step of a board. Position is dense (0..n-1) and unique
 // per board; it is what defines the workflow order.
 type Stage struct {

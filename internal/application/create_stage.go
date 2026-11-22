@@ -21,6 +21,7 @@ type CreateStageInput struct {
 	BoardID  int64
 	Name     string
 	WipLimit int
+	UserID   int64
 }
 
 // Execute appends the stage at the end of the workflow.
@@ -29,5 +30,5 @@ func (uc *CreateStage) Execute(ctx context.Context, in CreateStageInput) (board.
 		BoardID:  in.BoardID,
 		Name:     in.Name,
 		WipLimit: board.WipLimit(in.WipLimit),
-	})
+	}, in.UserID)
 }

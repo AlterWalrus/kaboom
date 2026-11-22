@@ -12,12 +12,18 @@ import (
 // Dependencies are the handlers the router exposes. The composition root
 // (cmd/api) builds them, so this package never reaches into the infrastructure.
 type Dependencies struct {
-	DB      *sql.DB
-	Boards  *handlers.Boards
-	Stages  *handlers.Stages
-	Tasks   *handlers.Tasks
-	History *handlers.History
-	Metrics *handlers.Metrics
+	DB         *sql.DB
+	Boards     *handlers.Boards
+	Stages     *handlers.Stages
+	Tasks      *handlers.Tasks
+	History    *handlers.History
+	Metrics    *handlers.Metrics
+	Priorities *handlers.Priorities
+	Users      *handlers.Users
+	Auth       *handlers.Auth
+	Labels     *handlers.Labels
+	// Tokens validates the bearer token of every protected route.
+	Tokens TokenValidator
 	// Origin is the single browser origin allowed by CORS.
 	Origin string
 }
@@ -28,31 +34,46 @@ func NewRouter(deps Dependencies) http.Handler {
 
 	mux := http.NewServeMux()
 
+	// Public routes: probes and the two endpoints that hand out a token.
 	mux.HandleFunc("GET /health", health.Liveness)
 	mux.HandleFunc("GET /health/db", health.Readiness)
+	mux.HandleFunc("POST /auth/register", deps.Auth.Register)
+	mux.HandleFunc("POST /auth/login", deps.Auth.Login)
 
-	mux.HandleFunc("GET /boards", deps.Boards.List)
-	mux.HandleFunc("POST /boards", deps.Boards.Create)
-	mux.HandleFunc("GET /boards/{id}", deps.Boards.Get)
-	mux.HandleFunc("PUT /boards/{id}", deps.Boards.Update)
-	mux.HandleFunc("DELETE /boards/{id}", deps.Boards.Delete)
+	// Every other route needs a valid bearer token.
+	protected := func(handler http.HandlerFunc) http.HandlerFunc {
+		return requireAuth(deps.Tokens, handler)
+	}
 
-	mux.HandleFunc("POST /boards/{id}/stages", deps.Stages.Create)
-	mux.HandleFunc("PUT /boards/{id}/stages/order", deps.Stages.Reorder)
-	mux.HandleFunc("PUT /stages/{id}", deps.Stages.Update)
-	mux.HandleFunc("DELETE /stages/{id}", deps.Stages.Delete)
+	mux.HandleFunc("GET /boards", protected(deps.Boards.List))
+	mux.HandleFunc("POST /boards", protected(deps.Boards.Create))
+	mux.HandleFunc("GET /boards/{id}", protected(deps.Boards.Get))
+	mux.HandleFunc("PUT /boards/{id}", protected(deps.Boards.Update))
+	mux.HandleFunc("DELETE /boards/{id}", protected(deps.Boards.Delete))
 
-	mux.HandleFunc("POST /stages/{id}/tasks", deps.Tasks.Create)
-	mux.HandleFunc("GET /tasks/{id}", deps.Tasks.Get)
-	mux.HandleFunc("PUT /tasks/{id}", deps.Tasks.Update)
-	mux.HandleFunc("POST /tasks/{id}/move", deps.Tasks.Move)
-	mux.HandleFunc("DELETE /tasks/{id}", deps.Tasks.Delete)
+	mux.HandleFunc("POST /boards/{id}/stages", protected(deps.Stages.Create))
+	mux.HandleFunc("PUT /boards/{id}/stages/order", protected(deps.Stages.Reorder))
+	mux.HandleFunc("PUT /stages/{id}", protected(deps.Stages.Update))
+	mux.HandleFunc("DELETE /stages/{id}", protected(deps.Stages.Delete))
 
-	mux.HandleFunc("GET /boards/{id}/movements", deps.History.BoardMovements)
-	mux.HandleFunc("GET /tasks/{id}/movements", deps.History.TaskMovements)
-	mux.HandleFunc("GET /boards/{id}/activity", deps.History.Activity)
+	mux.HandleFunc("POST /stages/{id}/tasks", protected(deps.Tasks.Create))
+	mux.HandleFunc("GET /tasks/{id}", protected(deps.Tasks.Get))
+	mux.HandleFunc("PUT /tasks/{id}", protected(deps.Tasks.Update))
+	mux.HandleFunc("POST /tasks/{id}/move", protected(deps.Tasks.Move))
+	mux.HandleFunc("PUT /tasks/{id}/labels", protected(deps.Tasks.ReplaceLabels))
+	mux.HandleFunc("DELETE /tasks/{id}", protected(deps.Tasks.Delete))
 
-	mux.HandleFunc("GET /boards/{id}/metrics", deps.Metrics.Get)
+	mux.HandleFunc("GET /boards/{id}/movements", protected(deps.History.BoardMovements))
+	mux.HandleFunc("GET /tasks/{id}/movements", protected(deps.History.TaskMovements))
+	mux.HandleFunc("GET /boards/{id}/activity", protected(deps.History.Activity))
+
+	mux.HandleFunc("GET /boards/{id}/metrics", protected(deps.Metrics.Get))
+	mux.HandleFunc("GET /priorities", protected(deps.Priorities.List))
+	mux.HandleFunc("GET /users", protected(deps.Users.List))
+	mux.HandleFunc("GET /auth/me", protected(deps.Auth.Me))
+	mux.HandleFunc("POST /boards/{id}/labels", protected(deps.Labels.Create))
+	mux.HandleFunc("PUT /labels/{id}", protected(deps.Labels.Update))
+	mux.HandleFunc("DELETE /labels/{id}", protected(deps.Labels.Delete))
 
 	return logRequests(cors(deps.Origin, jsonErrors(mux)))
 }

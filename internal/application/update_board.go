@@ -22,12 +22,13 @@ type UpdateBoardInput struct {
 	BoardID     int64
 	Name        *string
 	Description *string
+	UserID      int64
 }
 
 // Execute writes the present fields and returns the full board detail, so the
 // frontend can refresh the screen from the response alone.
 func (uc *UpdateBoard) Execute(ctx context.Context, in UpdateBoardInput) (board.BoardDetail, error) {
-	if err := uc.boards.UpdateBoard(ctx, in.BoardID, in.Name, in.Description); err != nil {
+	if err := uc.boards.UpdateBoard(ctx, in.BoardID, in.Name, in.Description, in.UserID); err != nil {
 		return board.BoardDetail{}, err
 	}
 

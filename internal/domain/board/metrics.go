@@ -182,7 +182,7 @@ func wipStatus(stage StageView) string {
 	switch {
 	case stage.WipLimit == 0:
 		return WipStatusUnlimited
-	case stage.TaskCount >= int(stage.WipLimit):
+	case stage.WipLimit.Reached(stage.TaskCount):
 		return WipStatusAtLimit
 	default:
 		return WipStatusBelowLimit

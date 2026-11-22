@@ -68,8 +68,7 @@ with `docker compose logs -f api`, and stop everything with
 
 A fresh database (first volume, or `./scripts/db-reset.sh`) is seeded with:
 
-- user `root` / `root@kaboom.local`, password `kaboom123` (development only;
-  the login endpoints are still pending);
+- user `root` / `root@kaboom.local`, password `kaboom123` (development only);
 - board **Tablero de ejemplo** with the stages `Backlog`, `En Progreso` (WIP
   limit 3) and `Hecho`;
 - three tasks, one in each stage, all assigned to `root`.

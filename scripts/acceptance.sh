@@ -15,10 +15,13 @@ set -eu
 cd "$(dirname "$0")/.."
 
 BASE_URL=${BASE_URL:-http://localhost:8080}
-SECTIONS=${SECTIONS:-boards boardwrite stages tasks move history metrics health routing layering}
+SECTIONS=${SECTIONS:-auth boards boardwrite stages labels tasks move history metrics health routing layering}
 
 TMP=$(mktemp)
-trap 'rm -f "$TMP"' EXIT INT TERM
+AUTH_FILE=$(mktemp)
+trap 'rm -f "$TMP" "$AUTH_FILE"' EXIT INT TERM
+
+TOKEN=""
 
 passed=0
 failed=0
@@ -38,9 +41,10 @@ call() {
 
     if [ -n "$_data" ]; then
         code=$(curl -s -o "$TMP" -w '%{http_code}' -X "$_method" \
-            -H 'Content-Type: application/json' -d "$_data" "$BASE_URL$_path")
+            -H "@$AUTH_FILE" -H 'Content-Type: application/json' -d "$_data" "$BASE_URL$_path")
     else
-        code=$(curl -s -o "$TMP" -w '%{http_code}' -X "$_method" "$BASE_URL$_path")
+        code=$(curl -s -o "$TMP" -w '%{http_code}' -X "$_method" \
+            -H "@$AUTH_FILE" "$BASE_URL$_path")
     fi
     body=$(cat "$TMP")
 }
@@ -66,6 +70,84 @@ wait_for_api() {
     done
     echo "api is not reachable at $BASE_URL" >&2
     exit 1
+}
+
+# authenticate registers the user every other section runs as and writes its
+# token to AUTH_FILE, which call() sends on every request.
+authenticate() {
+    code=$(curl -s -o "$TMP" -w '%{http_code}' -X POST "$BASE_URL/auth/register" \
+        -H 'Content-Type: application/json' \
+        -d '{"user_name":"acceptance","email":"acceptance@example.com","password":"correcthorse"}')
+    if [ "$code" != "201" ]; then
+        echo "could not register the acceptance user (HTTP $code)" >&2
+        cat "$TMP" >&2
+        exit 1
+    fi
+
+    TOKEN=$(sed -E 's/.*"token":"([^"]+)".*/\1/' "$TMP")
+    AUTH_USER_ID=$(jq -r '.user.id' "$TMP")
+    printf 'Authorization: Bearer %s\n' "$TOKEN" > "$AUTH_FILE"
+}
+
+# ---------------------------------------------------------------------------
+# auth
+# ---------------------------------------------------------------------------
+
+section_auth() {
+    printf '\n== auth ==\n'
+
+    # The acceptance user is registered before the sections run.
+    call GET /auth/me
+    check 'GET /auth/me -> 200' 200 "$code"
+    check 'GET /auth/me returns the token user' acceptance "$(j '.user_name')"
+    check 'GET /auth/me exposes the documented keys' \
+        'created_at,email,id,user_name' "$(j 'keys | join(",")')"
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' "$BASE_URL/auth/me")
+    body=$(cat "$TMP")
+    check 'GET /auth/me without a token -> 401' 401 "$code"
+    check 'a missing token is missing_token' missing_token "$(j '.error.code')"
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' "$BASE_URL/auth/me" \
+        -H 'Authorization: Bearer garbage')
+    body=$(cat "$TMP")
+    check 'GET /auth/me with a bad token -> 401' 401 "$code"
+    check 'a bad token is invalid_token' invalid_token "$(j '.error.code')"
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' "$BASE_URL/boards")
+    body=$(cat "$TMP")
+    check 'a protected endpoint without a token -> 401' 401 "$code"
+    check 'the protected route reports missing_token' missing_token "$(j '.error.code')"
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' "$BASE_URL/boards" \
+        -H 'Authorization: Bearer garbage')
+    body=$(cat "$TMP")
+    check 'a protected endpoint with a bad token -> 401' 401 "$code"
+    check 'the protected route reports invalid_token' invalid_token "$(j '.error.code')"
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' "$BASE_URL/health")
+    body=$(cat "$TMP")
+    check 'health still needs no token' 200 "$code"
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' -X POST "$BASE_URL/auth/register" \
+        -H 'Content-Type: application/json' \
+        -d '{"user_name":"authuser","email":"authuser@example.com","password":"correcthorse"}')
+    body=$(cat "$TMP")
+    check 'register needs no token' 201 "$code"
+    check 'register returns a token' string "$(j '.token | type')"
+    authuser_token=$(j '.token')
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' "$BASE_URL/auth/me" \
+        -H "Authorization: Bearer $authuser_token")
+    body=$(cat "$TMP")
+    check 'a token identifies its own user' authuser "$(j '.user_name')"
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' -X POST "$BASE_URL/auth/login" \
+        -H 'Content-Type: application/json' \
+        -d '{"email":"authuser@example.com","password":"correcthorse"}')
+    body=$(cat "$TMP")
+    check 'login needs no token' 200 "$code"
+    check 'login returns a token' string "$(j '.token | type')"
 }
 
 # ---------------------------------------------------------------------------
@@ -395,6 +477,105 @@ section_stages() {
 }
 
 # ---------------------------------------------------------------------------
+# labels: create, update and delete
+# ---------------------------------------------------------------------------
+
+section_labels() {
+    printf '\n== labels ==\n'
+
+    call POST /boards '{"board_name":"Labels"}'
+    label_board=$(j '.id')
+
+    call POST /boards/$label_board/labels '{"name":"bug","color":"#e03131"}'
+    check 'POST /boards/{id}/labels -> 201' 201 "$code"
+    check 'the created label echoes its name' bug "$(j '.name')"
+    check 'the created label echoes its color' '#e03131' "$(j '.color')"
+    check 'the created label echoes its board' "$label_board" "$(j '.board_id')"
+    check 'a label exposes exactly the documented keys' \
+        'board_id,color,id,name' "$(j 'keys | join(",")')"
+    bug=$(j '.id')
+
+    call POST /boards/$label_board/labels '{"name":"mejora"}'
+    check 'a label defaults its color' '#888888' "$(j '.color')"
+    mejora=$(j '.id')
+
+    call GET /boards/$label_board
+    check 'board detail lists labels ordered by name' 'bug,mejora' \
+        "$(j '[.labels[].name] | join(",")')"
+
+    call POST /boards/$label_board/labels '{"name":"BUG"}'
+    check 'a duplicate label name is a conflict' 409 "$code"
+    check 'the conflict reports label_name_taken' label_name_taken "$(j '.error.code')"
+    check 'the conflict echoes the name' BUG "$(j '.error.details.name')"
+
+    call POST /boards '{"board_name":"Otra junta"}'
+    other_labels=$(j '.id')
+    call POST /boards/$other_labels/labels '{"name":"bug"}'
+    check 'the same name is allowed on another board' 201 "$code"
+    other_bug=$(j '.id')
+
+    call POST /boards/$label_board/labels '{"name":""}'
+    check 'a blank label name is rejected' 400 "$code"
+    check 'the blank name reports its field' name "$(j '.error.details.field')"
+    check 'the blank name reports required' required "$(j '.error.details.reason')"
+
+    call POST /boards/$label_board/labels '{"color":"#e03131"}'
+    check 'a missing label name is rejected' required "$(j '.error.details.reason')"
+
+    long=$(printf '%051d' 0 | tr '0' 'a')
+    call POST /boards/$label_board/labels "{\"name\":\"$long\"}"
+    check 'a 51 character label name is rejected' too_long "$(j '.error.details.reason')"
+
+    call POST /boards/$label_board/labels '{"name":"ok","color":"red"}'
+    check 'a non hex color is rejected' invalid_format "$(j '.error.details.reason')"
+    check 'the color error names its field' color "$(j '.error.details.field')"
+
+    call POST /boards/999/labels '{"name":"x"}'
+    check 'labels on an unknown board answer 404' board_not_found "$(j '.error.code')"
+
+    call POST /boards/abc/labels '{"name":"x"}'
+    check 'a non numeric board id answers 404' not_found "$(j '.error.code')"
+
+    call DELETE "/boards/$other_labels"
+    call POST /boards/$other_labels/labels '{"name":"x"}'
+    check 'labels on a soft-deleted board answer 404' board_not_found "$(j '.error.code')"
+
+    call PUT "/labels/$other_bug" '{"color":"#000000"}'
+    check 'a label of a soft-deleted board is unreachable' label_not_found "$(j '.error.code')"
+
+    call DELETE "/labels/$other_bug"
+    check 'a label of a soft-deleted board cannot be deleted' label_not_found "$(j '.error.code')"
+
+    call PUT "/labels/$bug" '{"color":"#fd7e14"}'
+    check 'PUT /labels/{id} -> 200' 200 "$code"
+    check 'a label update keeps the name' bug "$(j '.name')"
+    check 'a label update stores the color' '#fd7e14' "$(j '.color')"
+
+    call PUT "/labels/$bug" '{"name":"mejora"}'
+    check 'renaming onto a taken name is a conflict' label_name_taken "$(j '.error.code')"
+    check 'the rename conflict echoes the name' mejora "$(j '.error.details.name')"
+
+    call PUT /labels/999 '{"color":"#000000"}'
+    check 'an unknown label update answers 404' label_not_found "$(j '.error.code')"
+    check 'the update error echoes the id' 999 "$(j '.error.details.label_id')"
+
+    call DELETE "/labels/$mejora"
+    check 'DELETE /labels/{id} -> 204' 204 "$code"
+
+    call DELETE /labels/999
+    check 'an unknown label delete answers 404' label_not_found "$(j '.error.code')"
+
+    call GET /boards/$label_board/activity
+    check 'the feed records label_added and label_removed' \
+        'label_removed,label_added,label_added,board_created' \
+        "$(j '[.[].action_type] | join(",")')"
+    check 'the removal keeps the label name' mejora "$(j '.[0].payload.name')"
+    check 'the removal keeps the label id' "$mejora" "$(j '.[0].payload.label_id')"
+    check 'the label entries carry their names' 'mejora,mejora,bug,' \
+        "$(j '[.[] | (.payload.name // "")] | join(",")')"
+}
+
+# ---------------------------------------------------------------------------
 # tasks: create, read, update and soft delete
 # ---------------------------------------------------------------------------
 
@@ -408,8 +589,9 @@ section_tasks() {
     call POST "/boards/$task_board/stages" '{"stage_name":"WIP","wip_limit":2}'
     wip=$(j '.id')
 
-    # Users and labels have no endpoints yet, so their fixtures are seeded
-    # directly. The second board proves the label scope check.
+    # Fixtures are seeded directly to control their ids: user 950 for
+    # assignment, labels 950/951 for this board and 952 on another board to
+    # prove the scope check.
     printf "INSERT INTO \`user\` (id, user_name, email, password_hash) VALUES (950,'bea','bea@example.com','x');" | sql
     printf "INSERT INTO label (id, board_id, name, color) VALUES (950,$task_board,'bug','#e03131'),(951,$task_board,'ui','#4dabf7');" | sql
     call POST /boards '{"board_name":"Otro"}'
@@ -439,6 +621,32 @@ section_tasks() {
     check 'labels are expanded and ordered by name' 'bug,ui' "$(j '[.labels[].name] | join(",")')"
     check 'a duplicated label id is linked once' 2 "$(j '.labels | length')"
     zero=$(j '.id')
+
+    call PUT "/tasks/$zero/labels" '{"label_ids":[950]}'
+    check 'PUT /tasks/{id}/labels -> 200' 200 "$code"
+    check 'label replacement returns the task' 'Cero' "$(j '.title')"
+    check 'the new label set replaces the old' 'bug' "$(j '[.labels[].name] | join(",")')"
+
+    call PUT "/tasks/$zero/labels" '{"label_ids":[]}'
+    check 'an empty label_ids removes every label' 0 "$(j '.labels | length')"
+
+    call PUT "/tasks/$zero/labels" '{"label_ids":[950,950,951]}'
+    check 'a duplicated id is linked once' 2 "$(j '.labels | length')"
+    check 'labels come back ordered by name' 'bug,ui' "$(j '[.labels[].name] | join(",")')"
+
+    call PUT "/tasks/$zero/labels" '{"label_ids":[952]}'
+    check 'a label from another board is a 400' 400 "$code"
+    check 'the error is label_not_in_board' label_not_in_board "$(j '.error.code')"
+    check 'the error echoes the offending label' 952 "$(j '.error.details.label_ids | join(",")')"
+
+    call PUT "/tasks/$zero/labels" '{}'
+    check 'a missing label_ids is rejected' required "$(j '.error.details.reason')"
+
+    call PUT "/tasks/$zero/labels" '{"label_ids":[-1]}'
+    check 'a non-positive label id is rejected' negative "$(j '.error.details.reason')"
+
+    call PUT /tasks/999/labels '{"label_ids":[]}'
+    check 'label replacement on an unknown task is a 404' task_not_found "$(j '.error.code')"
 
     call GET "/boards/$task_board"
     check 'inserting at 0 shifts the whole stage' 'Cero,Primera,Segunda' \
@@ -593,7 +801,7 @@ section_move() {
 
     check 'the move is recorded once' 1 \
         "$(printf 'SELECT COUNT(*) FROM task_movement WHERE task_id = %s;' "$a" | sql)"
-    check 'the movement keeps both stages and no user' "$todo|$doing|NULL" \
+    check 'the movement keeps both stages and the actor' "$todo|$doing|$AUTH_USER_ID" \
         "$(printf "SELECT CONCAT_WS('|', from_stage_id, to_stage_id, IF(user_id IS NULL,'NULL',user_id)) FROM task_movement WHERE task_id = %s;" "$a" | sql)"
 
     # Insert at the head of the target stage.
@@ -717,7 +925,10 @@ section_history() {
     check 'creating a board writes one entry' 1 "$(j 'length')"
     check 'the entry is board_created' board_created "$(j '.[0].action_type')"
     check 'a board action has no task' null "$(j '.[0].task_id')"
-    check 'a fresh log has no user' null "$(j '.[0].user')"
+    check 'a board action records the actor' "$AUTH_USER_ID" "$(j '.[0].user.id')"
+    check 'the actor object exposes id and user_name' 'id,user_name' \
+        "$(j '.[0].user | keys | join(",")')"
+    check 'the actor is the token user' acceptance "$(j '.[0].user.user_name')"
     check 'the payload carries the name' 'Historial' "$(j '.[0].payload.board_name')"
     check 'the payload is an object, not a string' object "$(j '.[0].payload | type')"
     check 'the activity object exposes the documented keys' \
@@ -759,7 +970,9 @@ section_history() {
     check 'the target stage is expanded' 'Listo' "$(j '.[0].to_stage.stage_name')"
     check 'the stage object exposes id and name' 'id,stage_name' \
         "$(j '.[0].to_stage | keys | join(",")')"
-    check 'the movement has no user yet' null "$(j '.[0].user')"
+    check 'the movement records the actor' "$AUTH_USER_ID" "$(j '.[0].user.id')"
+    check 'the actor exposes id and user_name' 'id,user_name' \
+        "$(j '.[0].user | keys | join(",")')"
 
     call GET "/tasks/$first/movements"
     check 'the task history holds its own moves' 2 "$(j 'length')"
@@ -1172,6 +1385,7 @@ wait_for_api
 # The checks build their own fixtures, so the default seed would add boards,
 # users and ids that collide with them. Reset the schema only.
 SEED=0 ./scripts/db-reset.sh >/dev/null
+authenticate
 
 for section in $SECTIONS; do
     "section_$section"

@@ -87,12 +87,9 @@ board (see §14).
 | `GET` | `/health/db` | no |
 
 > **Implementation status.** Every endpoint in this table is part of the v1
-> contract. Boards, stages, tasks, history, metrics and health are implemented
-> today. `auth`, `users`, `priorities` and the label endpoints
-> (`POST /boards/{id}/labels`, `PUT /labels/{id}`, `DELETE /labels/{id}`,
-> `PUT /tasks/{id}/labels`) belong to other slices and currently answer
-> `404 not_found`. Until they land the API does not check the `Authorization`
-> header, so every request works without a token.
+> contract. Boards, stages, tasks, history, metrics, health, auth, users,
+> priorities and labels are implemented today, and every protected route checks
+> the `Authorization` header.
 
 ---
 
@@ -690,7 +687,7 @@ and every write endpoint appends its own activity entry.
   "task_title": "Diseñar el tablero",
   "from_stage": { "id": 1, "stage_name": "Backlog" },
   "to_stage": { "id": 2, "stage_name": "En Progreso" },
-  "user": null,
+  "user": { "id": 1, "user_name": "ana" },
   "moved_at": "2026-11-15T10:00:00Z"
 }
 ```
@@ -700,7 +697,7 @@ and every write endpoint appends its own activity entry.
 | `task_title` | read from the task when the history is fetched, so a rename shows the new title |
 | `from_stage` | `null` only for rows written outside the API; the move endpoint always knows the source |
 | `to_stage` | always present |
-| `user` | `null` until authentication ships; then `{ "id", "user_name" }` |
+| `user` | the authenticated user who made the move: `{ "id", "user_name" }`. `null` only for rows written outside the API |
 | `moved_at` | when the change happened |
 
 ### `GET /boards/{id}/movements`
@@ -726,7 +723,7 @@ boards).
   "id": 42,
   "board_id": 1,
   "task_id": 7,
-  "user": null,
+  "user": { "id": 1, "user_name": "ana" },
   "action_type": "task_moved",
   "payload": { "from_stage_id": 1, "to_stage_id": 2, "position": 0 },
   "created_at": "2026-11-15T10:00:00Z"
@@ -767,8 +764,8 @@ Rules the backend keeps:
   field with its current value still counts as an edit.
 - Reordering stages writes no entry (the stage rows themselves do not change).
 - Deleting a board writes no entry: the board is unreachable afterwards.
-- `user` is `null` in v1 because there is no authenticated user yet; the columns
-  and the JSON shape are final.
+- `user` is the authenticated actor behind every entry: `{ "id", "user_name" }`.
+  Rows written outside the API (for example seeded history) may carry `null`.
 
 ---
 
@@ -910,9 +907,9 @@ Validation limits, all enforced server side: `board_name` 160, `description` 200
 `position` a non-negative integer capped at 1,000,000.
 
 `details` is machine readable: `code`, `field` and `reason` are stable English
-identifiers (`required`, `too_long`, `negative`, `too_large`, `count_mismatch`,
-`duplicate_id`, `missing_id`, `invalid_json`), so the frontend can branch on them
-instead of parsing `message`.
+identifiers (`required`, `too_long`, `too_short`, `invalid_format`, `negative`,
+`too_large`, `count_mismatch`, `duplicate_id`, `missing_id`, `invalid_json`), so
+the frontend can branch on them instead of parsing `message`.
 
 ---
 
@@ -1049,9 +1046,8 @@ Also pings MySQL, with a 2 second timeout.
 
 ## 16. Smoke test
 
-> The `register` call below assumes the auth slice has landed. Until then, drop
-> it and the `AUTH` header: the current backend accepts every request without a
-> token.
+> The script registers a user first because every protected route requires a
+> bearer token.
 
 Against a fresh database (`./scripts/db-reset.sh`):
 

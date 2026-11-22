@@ -51,8 +51,8 @@ ORDER BY position, id`
 INSERT INTO task_movement (task_id, user_id, from_stage_id, to_stage_id)
 VALUES (?, ?, ?, ?)`
 
-	findPrioritySQL = "SELECT id, priority_name, level, color FROM priority WHERE id = ?"
-	findAssigneeSQL = "SELECT id, user_name FROM `user` WHERE id = ?"
+	findPrioritySQL   = "SELECT id, priority_name, level, color FROM priority WHERE id = ?"
+	listPrioritiesSQL = "SELECT id, priority_name, level, color FROM priority ORDER BY level ASC"
 )
 
 // FindTask returns one live task, expanded with priority, assignee and labels.
@@ -77,7 +77,7 @@ func (r *BoardRepository) FindTask(ctx context.Context, taskID int64) (board.Tas
 // CreateTask inserts a task in its stage. Locking the stage row serializes
 // creation, so two concurrent requests cannot both pass the WIP check or pick
 // the same position.
-func (r *BoardRepository) CreateTask(ctx context.Context, task board.Task, position *int, labelIDs []int64) (board.Task, error) {
+func (r *BoardRepository) CreateTask(ctx context.Context, task board.Task, position *int, labelIDs []int64, userID int64) (board.Task, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return board.Task{}, fmt.Errorf("begin create task: %w", err)
@@ -94,7 +94,7 @@ func (r *BoardRepository) CreateTask(ctx context.Context, task board.Task, posit
 		return board.Task{}, err
 	}
 
-	if limit > 0 && len(ids) >= limit {
+	if board.WipLimit(limit).Reached(len(ids)) {
 		return board.Task{}, &board.WipLimitReachedError{
 			StageID: task.StageID,
 			Limit:   limit,
@@ -138,7 +138,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		}
 	}
 
-	if err := logAction(ctx, tx, task.BoardID, &id, nil, board.ActionTaskCreated, map[string]any{
+	if err := logAction(ctx, tx, task.BoardID, &id, &userID, board.ActionTaskCreated, map[string]any{
 		"stage_id": task.StageID,
 		"title":    task.Title,
 		"position": index,
@@ -159,7 +159,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`,
 
 // UpdateTask writes the fields present in the patch. The stage never changes
 // here: MoveTask owns that, with the WIP check and the movement record.
-func (r *BoardRepository) UpdateTask(ctx context.Context, taskID int64, patch board.TaskPatch) (board.Task, error) {
+func (r *BoardRepository) UpdateTask(ctx context.Context, taskID int64, patch board.TaskPatch, userID int64) (board.Task, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return board.Task{}, fmt.Errorf("begin update task %d: %w", taskID, err)
@@ -240,7 +240,7 @@ func (r *BoardRepository) UpdateTask(ctx context.Context, taskID int64, patch bo
 		return board.Task{}, fmt.Errorf("read updated task %d: %w", taskID, err)
 	}
 
-	if err := logTaskUpdate(ctx, tx, updated, patch); err != nil {
+	if err := logTaskUpdate(ctx, tx, updated, patch, userID); err != nil {
 		return board.Task{}, err
 	}
 
@@ -250,15 +250,57 @@ func (r *BoardRepository) UpdateTask(ctx context.Context, taskID int64, patch bo
 	return updated, nil
 }
 
+// ReplaceTaskLabels swaps the task's whole label set. The labels are validated
+// against the task's board before the old links are cleared, so a bad request
+// never leaves the task half-changed.
+func (r *BoardRepository) ReplaceTaskLabels(ctx context.Context, taskID int64, labelIDs []int64) (board.Task, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return board.Task{}, fmt.Errorf("begin replace labels of task %d: %w", taskID, err)
+	}
+	defer tx.Rollback()
+
+	_, boardID, _, err := taskContext(ctx, tx, taskID)
+	if err != nil {
+		return board.Task{}, err
+	}
+
+	labels, err := validateTaskLabels(ctx, tx, boardID, labelIDs)
+	if err != nil {
+		return board.Task{}, err
+	}
+
+	if _, err := tx.ExecContext(ctx, "DELETE FROM task_label WHERE task_id = ?", taskID); err != nil {
+		return board.Task{}, fmt.Errorf("clear labels of task %d: %w", taskID, err)
+	}
+
+	for _, labelID := range labels {
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO task_label (task_id, label_id) VALUES (?, ?)", taskID, labelID); err != nil {
+			return board.Task{}, fmt.Errorf("link label %d to task %d: %w", labelID, taskID, err)
+		}
+	}
+
+	task, err := findTask(ctx, tx, taskID)
+	if err != nil {
+		return board.Task{}, fmt.Errorf("read task %d after label replace: %w", taskID, err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return board.Task{}, fmt.Errorf("commit replace labels of task %d: %w", taskID, err)
+	}
+	return task, nil
+}
+
 // logTaskUpdate records an edit. Assignments get their own action type because
 // the feed calls them out; every other field shares task_updated.
-func logTaskUpdate(ctx context.Context, tx *sql.Tx, task board.Task, patch board.TaskPatch) error {
+func logTaskUpdate(ctx context.Context, tx *sql.Tx, task board.Task, patch board.TaskPatch, userID int64) error {
 	if patch.Unassign || patch.AssigneeID != nil {
 		var assignee any
 		if patch.AssigneeID != nil {
 			assignee = *patch.AssigneeID
 		}
-		if err := logAction(ctx, tx, task.BoardID, &task.ID, nil, board.ActionTaskAssigned, map[string]any{
+		if err := logAction(ctx, tx, task.BoardID, &task.ID, &userID, board.ActionTaskAssigned, map[string]any{
 			"assignee_id": assignee,
 		}); err != nil {
 			return err
@@ -282,7 +324,7 @@ func logTaskUpdate(ctx context.Context, tx *sql.Tx, task board.Task, patch board
 		return nil
 	}
 
-	return logAction(ctx, tx, task.BoardID, &task.ID, nil, board.ActionTaskUpdated, map[string]any{
+	return logAction(ctx, tx, task.BoardID, &task.ID, &userID, board.ActionTaskUpdated, map[string]any{
 		"fields": fields,
 	})
 }
@@ -294,7 +336,7 @@ func logTaskUpdate(ctx context.Context, tx *sql.Tx, task board.Task, patch board
 // path uses, so a create in the source stage and a move cannot deadlock. The
 // task's stage is read before the locks are taken, so it can be stale by the
 // time the locks are held; that rare case is retried with fresh data.
-func (r *BoardRepository) MoveTask(ctx context.Context, taskID, stageID int64, position *int, userID *int64) (board.Task, error) {
+func (r *BoardRepository) MoveTask(ctx context.Context, taskID, stageID int64, position *int, userID int64) (board.Task, error) {
 	const attempts = 3
 
 	for attempt := 1; ; attempt++ {
@@ -309,7 +351,7 @@ func (r *BoardRepository) MoveTask(ctx context.Context, taskID, stageID int64, p
 // safe to retry because the transaction has been rolled back.
 var errStageChanged = errors.New("task stage changed during move")
 
-func (r *BoardRepository) moveTask(ctx context.Context, taskID, stageID int64, position *int, userID *int64) (board.Task, error) {
+func (r *BoardRepository) moveTask(ctx context.Context, taskID, stageID int64, position *int, userID int64) (board.Task, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return board.Task{}, fmt.Errorf("begin move task %d: %w", taskID, err)
@@ -363,7 +405,7 @@ func (r *BoardRepository) moveTask(ctx context.Context, taskID, stageID int64, p
 	}
 
 	limit := stages[stageID].wipLimit
-	if changed && limit > 0 && len(targetTasks) >= limit {
+	if changed && board.WipLimit(limit).Reached(len(targetTasks)) {
 		return board.Task{}, &board.WipLimitReachedError{
 			StageID: stageID,
 			Limit:   limit,
@@ -381,10 +423,10 @@ func (r *BoardRepository) moveTask(ctx context.Context, taskID, stageID int64, p
 			return board.Task{}, fmt.Errorf("move task %d to stage %d: %w", taskID, stageID, err)
 		}
 		if _, err := tx.ExecContext(ctx, insertMovementSQL,
-			taskID, optionalID(userID), sourceStage, stageID); err != nil {
+			taskID, optionalID(&userID), sourceStage, stageID); err != nil {
 			return board.Task{}, fmt.Errorf("record movement of task %d: %w", taskID, err)
 		}
-		if err := logAction(ctx, tx, boardID, &taskID, userID, board.ActionTaskMoved, map[string]any{
+		if err := logAction(ctx, tx, boardID, &taskID, &userID, board.ActionTaskMoved, map[string]any{
 			"from_stage_id": sourceStage,
 			"to_stage_id":   stageID,
 			"position":      index,
@@ -425,7 +467,7 @@ func finishMove(ctx context.Context, tx *sql.Tx, taskID int64) (board.Task, erro
 }
 
 // DeleteTask soft deletes a task and renumbers what is left in its stage.
-func (r *BoardRepository) DeleteTask(ctx context.Context, taskID int64) error {
+func (r *BoardRepository) DeleteTask(ctx context.Context, taskID int64, userID int64) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin delete task %d: %w", taskID, err)
@@ -462,7 +504,7 @@ func (r *BoardRepository) DeleteTask(ctx context.Context, taskID int64) error {
 		return err
 	}
 
-	if err := logAction(ctx, tx, boardID, &taskID, nil, board.ActionTaskDeleted, map[string]any{
+	if err := logAction(ctx, tx, boardID, &taskID, &userID, board.ActionTaskDeleted, map[string]any{
 		"stage_id": stageID,
 		"title":    title,
 	}); err != nil {
@@ -495,19 +537,26 @@ func (r *BoardRepository) FindPriority(ctx context.Context, priorityID int64) (b
 	return priority, nil
 }
 
-// FindAssignee returns the user a task can be assigned to.
-func (r *BoardRepository) FindAssignee(ctx context.Context, userID int64) (board.Assignee, error) {
-	var assignee board.Assignee
-
-	err := r.db.QueryRowContext(ctx, findAssigneeSQL, userID).Scan(&assignee.ID, &assignee.Name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return board.Assignee{}, board.ErrUserNotFound
-	}
+// ListPriorities returns the catalogue entries ordered by level.
+func (r *BoardRepository) ListPriorities(ctx context.Context) ([]board.Priority, error) {
+	rows, err := r.db.QueryContext(ctx, listPrioritiesSQL)
 	if err != nil {
-		return board.Assignee{}, fmt.Errorf("find user %d: %w", userID, err)
+		return nil, fmt.Errorf("list priorities: %w", err)
 	}
+	defer rows.Close()
 
-	return assignee, nil
+	var priorities []board.Priority
+	for rows.Next() {
+		var p board.Priority
+		if err := rows.Scan(&p.ID, &p.Name, &p.Level, &p.Color); err != nil {
+			return nil, fmt.Errorf("scan priority: %w", err)
+		}
+		priorities = append(priorities, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate priorities: %w", err)
+	}
+	return priorities, nil
 }
 
 // findTask reads one live task and its labels.

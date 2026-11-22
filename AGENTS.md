@@ -7,6 +7,7 @@ The frontend might operate under different rules and should be contained within 
 - No tests. Every change before any commit must be reviewed and tested by the developer first. It is each dev responsability to verify the code they ask their agents to generate.
 - Agents should only implement and offer advice. It is up to the developer to accept or not anything.
 - Verification is black-box: `scripts/acceptance.sh` runs HTTP checks derived from `docs/api.md`. Run it before every commit; reading it needs no Go knowledge.
+- KISS: the simplest thing that works wins. No speculative generality, no clever tricks, no extra layers or abstractions a feature does not actually need. When two designs both satisfy the contract, pick the one with less code and fewer moving parts.
 
 ## 1. System Overview
 A web-based Kanban project management application designed to manage project lifecycles using boards, stages with Work-In-Progress (WIP) limits, workflow tasks, and a real-time metrics dashboard.
@@ -71,7 +72,7 @@ Dependencies must strictly point **inward**:
    - **Value Objects:** Immutable values without identity (`WipLimit`, `Priority`).
    - **Aggregates:** Cluster of entities treated as a single unit (`Board` as the aggregate root managing `Stage` and `Task`).
    - **Repository Interfaces:** Persistence contracts (e.g., `BoardRepository`) defined without implementation details.
-   - **Domain Services:** Business logic spanning multiple entities (e.g., `MoveTask` validating WIP limits).
+   - **Domain Services:** Business logic spanning multiple entities. v1 has none: the WIP rule lives on the `WipLimit` value object and is enforced inside the repository transaction, where the stage lock is held.
 2. **Application Layer (`internal/application`):**
    - **Use Cases:** Orchestrates domain objects to fulfill application flows (e.g., `CreateBoard`, `MoveTask`, `GetMetrics`). Contains no core business rules.
 3. **Infrastructure Layer (`internal/infrastructure`):**
@@ -87,13 +88,11 @@ kanban-dashboard/
 │       └── main.go                 # Application entry point
 ├── internal/
 │   ├── domain/                     # CORE (zero technical dependencies)
-│   │   ├── board/
-│   │   │   ├── board.go            # Board entity/aggregate root
-│   │   │   ├── stage.go            # Stage entity (+ WipLimit value object)
-│   │   │   ├── task.go             # Task entity (+ Priority value object)
-│   │   │   └── repository.go       # BoardRepository interface
-│   │   └── service/
-│   │       └── move_task.go        # Domain service (WIP limit validation)
+│   │   └── board/
+│   │       ├── board.go            # Board entity/aggregate root
+│   │       ├── stage.go            # Stage entity (+ WipLimit value object)
+│   │       ├── task.go             # Task entity (+ Priority value object)
+│   │       └── repository.go       # BoardRepository interface
 │   ├── application/                # USE CASES
 │   │   ├── create_board.go
 │   │   ├── move_task.go
@@ -174,12 +173,19 @@ POST   /tasks/{id}/move             # {stage_id, position?} -> 409 if WIP exceed
 PUT    /tasks/{id}/labels           # {label_ids:[...]} replace-all
 DELETE /tasks/{id}                  # soft delete
 
+GET    /boards/{id}/movements       # task transition history (audit log)
+GET    /tasks/{id}/movements        # one task's transition history
+GET    /boards/{id}/activity        # board scoped action feed
+
 GET    /boards/{id}/metrics         # WIP status, cycle time, completion, counts
+
+GET    /health                      # liveness probe (no auth)
+GET    /health/db                   # readiness probe (no auth)
 ```
 
 Rules the contract pins down: positions are dense (`0..n-1`), `PUT` is partial,
 soft-deleted rows are invisible everywhere, and there is no `403` (all users share
-every board). The activity feed has a table but no endpoint in v1.
+every board).
 
 ---
 

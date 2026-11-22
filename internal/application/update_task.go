@@ -27,6 +27,7 @@ type UpdateTaskInput struct {
 	AssigneeSet bool
 	AssigneeID  *int64
 	Position    *int
+	UserID      int64
 }
 
 // Execute validates the new references and applies the patch.
@@ -50,5 +51,5 @@ func (uc *UpdateTask) Execute(ctx context.Context, in UpdateTaskInput) (board.Ta
 		AssigneeID:  in.AssigneeID,
 		Unassign:    in.AssigneeSet && in.AssigneeID == nil,
 		Position:    in.Position,
-	})
+	}, in.UserID)
 }

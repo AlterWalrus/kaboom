@@ -29,8 +29,9 @@ type StageRef struct {
 	Name string
 }
 
-// Actor is the user behind a recorded action. Authentication does not exist
-// yet, so history written today carries no actor.
+// Actor is the user behind a recorded action. The write endpoints record the
+// authenticated actor, so API-written history always carries one; only rows
+// written outside the API (seeded history) have a nil actor.
 type Actor struct {
 	ID   int64
 	Name string

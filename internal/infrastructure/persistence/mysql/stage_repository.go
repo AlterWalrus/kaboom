@@ -73,7 +73,7 @@ func (r *BoardRepository) FindStage(ctx context.Context, stageID int64) (board.S
 }
 
 // CreateStage appends a stage at the end of the workflow.
-func (r *BoardRepository) CreateStage(ctx context.Context, stage board.Stage) (board.StageView, error) {
+func (r *BoardRepository) CreateStage(ctx context.Context, stage board.Stage, userID int64) (board.StageView, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return board.StageView{}, fmt.Errorf("begin create stage: %w", err)
@@ -103,7 +103,7 @@ func (r *BoardRepository) CreateStage(ctx context.Context, stage board.Stage) (b
 		return board.StageView{}, fmt.Errorf("stage id: %w", err)
 	}
 
-	if err := logAction(ctx, tx, stage.BoardID, nil, nil, board.ActionStageCreated, map[string]any{
+	if err := logAction(ctx, tx, stage.BoardID, nil, &userID, board.ActionStageCreated, map[string]any{
 		"stage_id":   id,
 		"stage_name": stage.Name,
 		"position":   position,
@@ -123,7 +123,7 @@ func (r *BoardRepository) CreateStage(ctx context.Context, stage board.Stage) (b
 }
 
 // UpdateStage persists the stage name and WIP limit.
-func (r *BoardRepository) UpdateStage(ctx context.Context, stage board.Stage) (board.StageView, error) {
+func (r *BoardRepository) UpdateStage(ctx context.Context, stage board.Stage, userID int64) (board.StageView, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return board.StageView{}, fmt.Errorf("begin update stage: %w", err)
@@ -152,7 +152,7 @@ WHERE s.id = ?`, stage.Name, int(stage.WipLimit), stage.ID)
 		return board.StageView{}, fmt.Errorf("read updated stage %d: %w", stage.ID, err)
 	}
 
-	if err := logAction(ctx, tx, view.BoardID, nil, nil, board.ActionStageUpdated, map[string]any{
+	if err := logAction(ctx, tx, view.BoardID, nil, &userID, board.ActionStageUpdated, map[string]any{
 		"stage_id":   view.ID,
 		"stage_name": view.Name,
 		"wip_limit":  int(view.WipLimit),
@@ -169,7 +169,7 @@ WHERE s.id = ?`, stage.Name, int(stage.WipLimit), stage.ID)
 
 // DeleteStage removes a stage that no task or movement references, then keeps
 // the remaining positions dense.
-func (r *BoardRepository) DeleteStage(ctx context.Context, stageID int64) error {
+func (r *BoardRepository) DeleteStage(ctx context.Context, stageID int64, userID int64) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin delete stage: %w", err)
@@ -233,7 +233,7 @@ WHERE s.id = ?`, stageID).Scan(&boardID, &stageName)
 		return err
 	}
 
-	if err := logAction(ctx, tx, boardID, nil, nil, board.ActionStageDeleted, map[string]any{
+	if err := logAction(ctx, tx, boardID, nil, &userID, board.ActionStageDeleted, map[string]any{
 		"stage_id":   stageID,
 		"stage_name": stageName,
 	}); err != nil {

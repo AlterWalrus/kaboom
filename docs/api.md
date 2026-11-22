@@ -1037,10 +1037,10 @@ Also pings MySQL, with a 2 second timeout.
 `503 Service Unavailable` when MySQL does not answer:
 
 ```json
-{ "status": "degraded", "database": "down", "error": "..." }
+{ "status": "degraded", "database": "down" }
 ```
 
-`error` is the raw driver message, only meant for local debugging.
+The underlying error is logged server-side, not returned to the caller.
 
 ---
 

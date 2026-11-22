@@ -34,7 +34,8 @@ services:
       DB_USER: ${MYSQL_USER:-kanban}
       DB_PASSWORD: ${MYSQL_PASSWORD:-kanban}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
-      JWT_SECRET: ${JWT_SECRET:-kaboom-jwt-secret-key-32-chars-long}
+      APP_ENV: ${APP_ENV:-development}
+      JWT_SECRET: ${JWT_SECRET:-}
     ports:
       - "${APP_PORT:-8080}:8080"
 

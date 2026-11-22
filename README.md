@@ -86,16 +86,24 @@ cp .env.example .env
 | Variable | Default | Effect |
 |---|---|---|
 | `APP_PORT` | `8080` | Host port for the API; listen port when running with `go run` |
+| `APP_ENV` | `development` | `development` or `production`; production requires `JWT_SECRET` |
 | `MYSQL_DATABASE` | `kanban` | Database created on first start |
 | `MYSQL_USER` / `MYSQL_PASSWORD` | `kanban` | Application database credentials |
 | `MYSQL_ROOT_PASSWORD` | `root` | Root password, also used by `db-reset.sh` |
 | `MYSQL_PORT` | `3306` | Host port MySQL is published on |
 | `CORS_ORIGIN` | `http://localhost:5173` | The only browser origin allowed to call the API |
+| `JWT_SECRET` | *(dev fallback)* | HMAC key for signing JWTs; required in production |
 
 The API container always listens on `8080`; `APP_PORT` only changes the host
 side. When the API runs directly it reads `APP_PORT` as its listen port and
 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`. If you change
 `MYSQL_PORT`, set `DB_PORT` to the same value for a host-run API.
+
+`JWT_SECRET` is left empty by default so `docker compose up` works out of the
+box on localhost, and the API falls back to a built-in development key. Set
+`APP_ENV=production` and the API refuses to start without a real `JWT_SECRET` —
+this is the guard that keeps a known signing key from ever reaching a deployed
+instance.
 
 ### Running the API outside its container
 
@@ -125,9 +133,9 @@ cd frontend
 python3 -m http.server 5173
 ```
 
-`docs/api.md` is the contract. Boards, stages, tasks, history, metrics and
-health are implemented; auth, users, priorities and labels are still pending and
-answer `404 not_found` for now. No token is required until auth lands.
+`docs/api.md` is the contract and every endpoint in it is implemented. Every
+route except `/health`, `/health/db`, `/auth/register` and `/auth/login`
+requires an `Authorization: Bearer <token>` header.
 
 ## Resetting the database
 

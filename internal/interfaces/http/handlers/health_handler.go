@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"database/sql"
+	"log"
 	"net/http"
 	"time"
 )
@@ -32,10 +33,12 @@ func (h *Health) Readiness(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	if err := h.db.PingContext(ctx); err != nil {
+		// Log the driver detail server-side; the response stays generic so the
+		// probe never leaks connection internals to a caller.
+		log.Printf("health/db: %v", err)
 		respondJSON(w, http.StatusServiceUnavailable, map[string]any{
 			"status":   "degraded",
 			"database": "down",
-			"error":    err.Error(),
 		})
 		return
 	}

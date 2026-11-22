@@ -23,13 +23,20 @@ type DBConfig struct {
 	Password string
 }
 
+// devJWTSecret is the signing key used for local development only. Load refuses
+// to start in production without a real JWT_SECRET, so this value can never
+// reach a deployed API.
+const devJWTSecret = "kaboom-jwt-secret-key-32-chars-long"
+
 // Load reads the configuration from the environment, falling back to
 // development defaults so `go run ./cmd/api` works out of the box.
 func Load() (Config, error) {
+	appEnv := env("APP_ENV", "development")
+
 	cfg := Config{
 		AppPort:    env("APP_PORT", "8080"),
 		CORSOrigin: env("CORS_ORIGIN", "http://localhost:5173"),
-		JWTSecret:  env("JWT_SECRET", "kaboom-jwt-secret-key-32-chars-long"),
+		JWTSecret:  env("JWT_SECRET", ""),
 		DB: DBConfig{
 			Host:     env("DB_HOST", "localhost"),
 			Port:     env("DB_PORT", "3306"),
@@ -37,6 +44,13 @@ func Load() (Config, error) {
 			User:     env("DB_USER", "kanban"),
 			Password: env("DB_PASSWORD", "kanban"),
 		},
+	}
+
+	if cfg.JWTSecret == "" {
+		if appEnv == "production" {
+			return Config{}, fmt.Errorf("JWT_SECRET must be set when APP_ENV=production")
+		}
+		cfg.JWTSecret = devJWTSecret
 	}
 
 	if cfg.DB.Name == "" {

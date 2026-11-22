@@ -75,7 +75,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	mux.HandleFunc("PUT /labels/{id}", protected(deps.Labels.Update))
 	mux.HandleFunc("DELETE /labels/{id}", protected(deps.Labels.Delete))
 
-	return logRequests(cors(deps.Origin, jsonErrors(mux)))
+	return securityHeaders(logRequests(cors(deps.Origin, jsonErrors(mux))))
 }
 
 // jsonErrors answers unmatched routes and wrong methods with the same error

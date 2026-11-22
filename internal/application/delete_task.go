@@ -17,6 +17,6 @@ func NewDeleteTask(boards board.Repository) *DeleteTask {
 }
 
 // Execute removes the task from the board and keeps the stage positions dense.
-func (uc *DeleteTask) Execute(ctx context.Context, taskID int64) error {
-	return uc.boards.DeleteTask(ctx, taskID)
+func (uc *DeleteTask) Execute(ctx context.Context, taskID int64, userID int64) error {
+	return uc.boards.DeleteTask(ctx, taskID, userID)
 }

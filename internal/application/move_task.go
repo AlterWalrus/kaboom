@@ -18,13 +18,12 @@ func NewMoveTask(boards board.Repository) *MoveTask {
 
 // MoveTaskInput is what the HTTP layer passes in. A nil Position appends to the
 // target stage when the stage changes; on a same-stage move it means "keep the
-// current order". UserID records who moved the task; it is nil until
-// authentication exists.
+// current order". UserID records who moved the task.
 type MoveTaskInput struct {
 	TaskID   int64
 	StageID  int64
 	Position *int
-	UserID   *int64
+	UserID   int64
 }
 
 // Execute delegates the WIP check and the renumbering to the repository, which

@@ -20,7 +20,7 @@ const (
 // CreateLabel stores a new label on its board. It locks the board so a
 // concurrent creation cannot slip past the unique (board_id, name) index, and
 // records the label_added action in the same transaction.
-func (r *BoardRepository) CreateLabel(ctx context.Context, label board.Label) (board.Label, error) {
+func (r *BoardRepository) CreateLabel(ctx context.Context, label board.Label, userID int64) (board.Label, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return board.Label{}, fmt.Errorf("begin create label: %w", err)
@@ -44,7 +44,7 @@ func (r *BoardRepository) CreateLabel(ctx context.Context, label board.Label) (b
 		return board.Label{}, fmt.Errorf("label id: %w", err)
 	}
 
-	if err := logAction(ctx, tx, label.BoardID, nil, nil, board.ActionLabelAdded, map[string]any{
+	if err := logAction(ctx, tx, label.BoardID, nil, &userID, board.ActionLabelAdded, map[string]any{
 		"label_id": id,
 		"name":     label.Name,
 		"color":    label.Color,

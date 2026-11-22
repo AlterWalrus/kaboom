@@ -85,6 +85,7 @@ authenticate() {
     fi
 
     TOKEN=$(sed -E 's/.*"token":"([^"]+)".*/\1/' "$TMP")
+    AUTH_USER_ID=$(jq -r '.user.id' "$TMP")
     printf 'Authorization: Bearer %s\n' "$TOKEN" > "$AUTH_FILE"
 }
 
@@ -578,8 +579,9 @@ section_tasks() {
     call POST "/boards/$task_board/stages" '{"stage_name":"WIP","wip_limit":2}'
     wip=$(j '.id')
 
-    # Users and labels have no endpoints yet, so their fixtures are seeded
-    # directly. The second board proves the label scope check.
+    # Fixtures are seeded directly to control their ids: user 950 for
+    # assignment, labels 950/951 for this board and 952 on another board to
+    # prove the scope check.
     printf "INSERT INTO \`user\` (id, user_name, email, password_hash) VALUES (950,'bea','bea@example.com','x');" | sql
     printf "INSERT INTO label (id, board_id, name, color) VALUES (950,$task_board,'bug','#e03131'),(951,$task_board,'ui','#4dabf7');" | sql
     call POST /boards '{"board_name":"Otro"}'
@@ -609,6 +611,32 @@ section_tasks() {
     check 'labels are expanded and ordered by name' 'bug,ui' "$(j '[.labels[].name] | join(",")')"
     check 'a duplicated label id is linked once' 2 "$(j '.labels | length')"
     zero=$(j '.id')
+
+    call PUT "/tasks/$zero/labels" '{"label_ids":[950]}'
+    check 'PUT /tasks/{id}/labels -> 200' 200 "$code"
+    check 'label replacement returns the task' 'Cero' "$(j '.title')"
+    check 'the new label set replaces the old' 'bug' "$(j '[.labels[].name] | join(",")')"
+
+    call PUT "/tasks/$zero/labels" '{"label_ids":[]}'
+    check 'an empty label_ids removes every label' 0 "$(j '.labels | length')"
+
+    call PUT "/tasks/$zero/labels" '{"label_ids":[950,950,951]}'
+    check 'a duplicated id is linked once' 2 "$(j '.labels | length')"
+    check 'labels come back ordered by name' 'bug,ui' "$(j '[.labels[].name] | join(",")')"
+
+    call PUT "/tasks/$zero/labels" '{"label_ids":[952]}'
+    check 'a label from another board is a 400' 400 "$code"
+    check 'the error is label_not_in_board' label_not_in_board "$(j '.error.code')"
+    check 'the error echoes the offending label' 952 "$(j '.error.details.label_ids | join(",")')"
+
+    call PUT "/tasks/$zero/labels" '{}'
+    check 'a missing label_ids is rejected' required "$(j '.error.details.reason')"
+
+    call PUT "/tasks/$zero/labels" '{"label_ids":[-1]}'
+    check 'a non-positive label id is rejected' negative "$(j '.error.details.reason')"
+
+    call PUT /tasks/999/labels '{"label_ids":[]}'
+    check 'label replacement on an unknown task is a 404' task_not_found "$(j '.error.code')"
 
     call GET "/boards/$task_board"
     check 'inserting at 0 shifts the whole stage' 'Cero,Primera,Segunda' \
@@ -763,7 +791,7 @@ section_move() {
 
     check 'the move is recorded once' 1 \
         "$(printf 'SELECT COUNT(*) FROM task_movement WHERE task_id = %s;' "$a" | sql)"
-    check 'the movement keeps both stages and no user' "$todo|$doing|NULL" \
+    check 'the movement keeps both stages and the actor' "$todo|$doing|$AUTH_USER_ID" \
         "$(printf "SELECT CONCAT_WS('|', from_stage_id, to_stage_id, IF(user_id IS NULL,'NULL',user_id)) FROM task_movement WHERE task_id = %s;" "$a" | sql)"
 
     # Insert at the head of the target stage.
@@ -887,7 +915,10 @@ section_history() {
     check 'creating a board writes one entry' 1 "$(j 'length')"
     check 'the entry is board_created' board_created "$(j '.[0].action_type')"
     check 'a board action has no task' null "$(j '.[0].task_id')"
-    check 'a fresh log has no user' null "$(j '.[0].user')"
+    check 'a board action records the actor' "$AUTH_USER_ID" "$(j '.[0].user.id')"
+    check 'the actor object exposes id and user_name' 'id,user_name' \
+        "$(j '.[0].user | keys | join(",")')"
+    check 'the actor is the token user' acceptance "$(j '.[0].user.user_name')"
     check 'the payload carries the name' 'Historial' "$(j '.[0].payload.board_name')"
     check 'the payload is an object, not a string' object "$(j '.[0].payload | type')"
     check 'the activity object exposes the documented keys' \
@@ -929,7 +960,9 @@ section_history() {
     check 'the target stage is expanded' 'Listo' "$(j '.[0].to_stage.stage_name')"
     check 'the stage object exposes id and name' 'id,stage_name' \
         "$(j '.[0].to_stage | keys | join(",")')"
-    check 'the movement has no user yet' null "$(j '.[0].user')"
+    check 'the movement records the actor' "$AUTH_USER_ID" "$(j '.[0].user.id')"
+    check 'the actor exposes id and user_name' 'id,user_name' \
+        "$(j '.[0].user | keys | join(",")')"
 
     call GET "/tasks/$first/movements"
     check 'the task history holds its own moves' 2 "$(j 'length')"

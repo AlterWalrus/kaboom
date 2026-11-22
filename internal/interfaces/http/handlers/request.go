@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+
+	"kanban-dashboard/internal/application"
 )
 
 // maxBodyBytes caps request bodies; every payload in this API is small.
@@ -57,6 +59,14 @@ func respondField(w http.ResponseWriter, field, reason string) {
 		"field":  field,
 		"reason": reason,
 	})
+}
+
+// currentUserID returns the authenticated user id that requireAuth stored in
+// the request context. Every protected route reaches its handler with one set,
+// so this is the actor recorded on each write.
+func currentUserID(r *http.Request) int64 {
+	userID, _ := application.UserIDFromContext(r.Context())
+	return userID
 }
 
 // nullableInt decodes an optional integer that distinguishes three states:

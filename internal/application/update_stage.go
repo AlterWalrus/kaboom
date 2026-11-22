@@ -22,6 +22,7 @@ type UpdateStageInput struct {
 	StageID  int64
 	Name     *string
 	WipLimit *int
+	UserID   int64
 }
 
 // Execute applies the present fields and enforces the WIP rule.
@@ -53,5 +54,5 @@ func (uc *UpdateStage) Execute(ctx context.Context, in UpdateStageInput) (board.
 		}
 	}
 
-	return uc.boards.UpdateStage(ctx, stage)
+	return uc.boards.UpdateStage(ctx, stage, in.UserID)
 }

@@ -87,11 +87,9 @@ board (see §14).
 | `GET` | `/health/db` | no |
 
 > **Implementation status.** Every endpoint in this table is part of the v1
-> contract. Boards, stages, tasks, history, metrics, health, auth, users and
-> priorities are implemented today, and every protected route checks the
-> `Authorization` header. The label slice is almost complete:
-> `POST /boards/{id}/labels`, `PUT /labels/{id}` and `DELETE /labels/{id}` work,
-> while `PUT /tasks/{id}/labels` still answers `404 not_found`.
+> contract. Boards, stages, tasks, history, metrics, health, auth, users,
+> priorities and labels are implemented today, and every protected route checks
+> the `Authorization` header.
 
 ---
 
@@ -689,7 +687,7 @@ and every write endpoint appends its own activity entry.
   "task_title": "Diseñar el tablero",
   "from_stage": { "id": 1, "stage_name": "Backlog" },
   "to_stage": { "id": 2, "stage_name": "En Progreso" },
-  "user": null,
+  "user": { "id": 1, "user_name": "ana" },
   "moved_at": "2026-11-15T10:00:00Z"
 }
 ```
@@ -699,7 +697,7 @@ and every write endpoint appends its own activity entry.
 | `task_title` | read from the task when the history is fetched, so a rename shows the new title |
 | `from_stage` | `null` only for rows written outside the API; the move endpoint always knows the source |
 | `to_stage` | always present |
-| `user` | `null` until the write endpoints record the authenticated actor; then `{ "id", "user_name" }` |
+| `user` | the authenticated user who made the move: `{ "id", "user_name" }`. `null` only for rows written outside the API |
 | `moved_at` | when the change happened |
 
 ### `GET /boards/{id}/movements`
@@ -725,7 +723,7 @@ boards).
   "id": 42,
   "board_id": 1,
   "task_id": 7,
-  "user": null,
+  "user": { "id": 1, "user_name": "ana" },
   "action_type": "task_moved",
   "payload": { "from_stage_id": 1, "to_stage_id": 2, "position": 0 },
   "created_at": "2026-11-15T10:00:00Z"
@@ -766,8 +764,8 @@ Rules the backend keeps:
   field with its current value still counts as an edit.
 - Reordering stages writes no entry (the stage rows themselves do not change).
 - Deleting a board writes no entry: the board is unreachable afterwards.
-- `user` is `null` in v1 because the write endpoints do not record the
-  authenticated actor yet; the columns and the JSON shape are final.
+- `user` is the authenticated actor behind every entry: `{ "id", "user_name" }`.
+  Rows written outside the API (for example seeded history) may carry `null`.
 
 ---
 

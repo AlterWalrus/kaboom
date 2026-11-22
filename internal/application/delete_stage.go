@@ -17,6 +17,6 @@ func NewDeleteStage(boards board.Repository) *DeleteStage {
 }
 
 // Execute deletes the stage and keeps the remaining positions dense.
-func (uc *DeleteStage) Execute(ctx context.Context, stageID int64) error {
-	return uc.boards.DeleteStage(ctx, stageID)
+func (uc *DeleteStage) Execute(ctx context.Context, stageID int64, userID int64) error {
+	return uc.boards.DeleteStage(ctx, stageID, userID)
 }

@@ -63,6 +63,7 @@ func run() error {
 		application.NewGetTask(boardRepository),
 		application.NewUpdateTask(boardRepository),
 		application.NewMoveTask(boardRepository),
+		application.NewReplaceTaskLabels(boardRepository),
 		application.NewDeleteTask(boardRepository),
 	)
 	history := handlers.NewHistory(

@@ -21,6 +21,7 @@ func NewCreateBoard(boards board.Repository) *CreateBoard {
 type CreateBoardInput struct {
 	Name        string
 	Description string
+	UserID      int64
 }
 
 // Execute stores the board and returns the detail shape the API answers with.
@@ -28,7 +29,7 @@ func (uc *CreateBoard) Execute(ctx context.Context, in CreateBoardInput) (board.
 	created, err := uc.boards.CreateBoard(ctx, board.Board{
 		Name:        in.Name,
 		Description: in.Description,
-	})
+	}, in.UserID)
 	if err != nil {
 		return board.BoardDetail{}, err
 	}

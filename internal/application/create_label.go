@@ -21,6 +21,7 @@ type CreateLabelInput struct {
 	BoardID int64
 	Name    string
 	Color   string
+	UserID  int64
 }
 
 // Execute stores the label on its board.
@@ -29,5 +30,5 @@ func (uc *CreateLabel) Execute(ctx context.Context, in CreateLabelInput) (board.
 		BoardID: in.BoardID,
 		Name:    in.Name,
 		Color:   in.Color,
-	})
+	}, in.UserID)
 }

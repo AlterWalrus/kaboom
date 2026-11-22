@@ -71,6 +71,7 @@ func (h *Labels) Create(w http.ResponseWriter, r *http.Request) {
 		BoardID: boardID,
 		Name:    name,
 		Color:   color,
+		UserID:  currentUserID(r),
 	})
 	if err != nil {
 		if respondDomainError(w, err, errorIDs{BoardID: boardID}) {

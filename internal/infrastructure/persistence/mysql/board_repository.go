@@ -160,7 +160,7 @@ func (r *BoardRepository) FindBoardDetail(ctx context.Context, boardID int64) (b
 
 // CreateBoard stores a new board and reads it back, so the answer carries the
 // database generated timestamps.
-func (r *BoardRepository) CreateBoard(ctx context.Context, b board.Board) (board.Board, error) {
+func (r *BoardRepository) CreateBoard(ctx context.Context, b board.Board, userID int64) (board.Board, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return board.Board{}, fmt.Errorf("begin create board: %w", err)
@@ -177,7 +177,7 @@ func (r *BoardRepository) CreateBoard(ctx context.Context, b board.Board) (board
 		return board.Board{}, fmt.Errorf("board id: %w", err)
 	}
 
-	if err := logAction(ctx, tx, id, nil, nil, board.ActionBoardCreated, map[string]any{
+	if err := logAction(ctx, tx, id, nil, &userID, board.ActionBoardCreated, map[string]any{
 		"board_name": b.Name,
 	}); err != nil {
 		return board.Board{}, err
@@ -193,7 +193,7 @@ func (r *BoardRepository) CreateBoard(ctx context.Context, b board.Board) (board
 // UpdateBoard writes only the provided fields. Building the SET clause from
 // them, instead of writing both columns from a previously read copy, is what
 // keeps two simultaneous partial updates from overwriting each other.
-func (r *BoardRepository) UpdateBoard(ctx context.Context, boardID int64, name, description *string) error {
+func (r *BoardRepository) UpdateBoard(ctx context.Context, boardID int64, name, description *string, userID int64) error {
 	sets := make([]string, 0, 2)
 	args := make([]any, 0, 3)
 	payload := make(map[string]any, 2)
@@ -240,7 +240,7 @@ func (r *BoardRepository) UpdateBoard(ctx context.Context, boardID int64, name, 
 		return board.ErrBoardNotFound
 	}
 
-	if err := logAction(ctx, tx, boardID, nil, nil, board.ActionBoardUpdated, payload); err != nil {
+	if err := logAction(ctx, tx, boardID, nil, &userID, board.ActionBoardUpdated, payload); err != nil {
 		return err
 	}
 

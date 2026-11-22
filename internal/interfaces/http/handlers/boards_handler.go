@@ -108,6 +108,7 @@ func (h *Boards) Create(w http.ResponseWriter, r *http.Request) {
 	detail, err := h.create.Execute(r.Context(), application.CreateBoardInput{
 		Name:        name,
 		Description: description,
+		UserID:      currentUserID(r),
 	})
 	if err != nil {
 		log.Printf("create board: %v", err)
@@ -155,7 +156,7 @@ func (h *Boards) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	input := application.UpdateBoardInput{BoardID: boardID}
+	input := application.UpdateBoardInput{BoardID: boardID, UserID: currentUserID(r)}
 
 	if req.BoardName != nil {
 		name := strings.TrimSpace(*req.BoardName)

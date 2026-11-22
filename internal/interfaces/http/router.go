@@ -60,6 +60,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	mux.HandleFunc("GET /tasks/{id}", protected(deps.Tasks.Get))
 	mux.HandleFunc("PUT /tasks/{id}", protected(deps.Tasks.Update))
 	mux.HandleFunc("POST /tasks/{id}/move", protected(deps.Tasks.Move))
+	mux.HandleFunc("PUT /tasks/{id}/labels", protected(deps.Tasks.ReplaceLabels))
 	mux.HandleFunc("DELETE /tasks/{id}", protected(deps.Tasks.Delete))
 
 	mux.HandleFunc("GET /boards/{id}/movements", protected(deps.History.BoardMovements))

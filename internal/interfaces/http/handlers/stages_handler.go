@@ -89,6 +89,7 @@ func (h *Stages) Create(w http.ResponseWriter, r *http.Request) {
 		BoardID:  boardID,
 		Name:     name,
 		WipLimit: wipLimit,
+		UserID:   currentUserID(r),
 	})
 	if err != nil {
 		if respondDomainError(w, err, errorIDs{BoardID: boardID}) {
@@ -119,7 +120,7 @@ func (h *Stages) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	input := application.UpdateStageInput{StageID: stageID}
+	input := application.UpdateStageInput{StageID: stageID, UserID: currentUserID(r)}
 
 	if req.StageName != nil {
 		name := strings.TrimSpace(*req.StageName)
@@ -157,7 +158,7 @@ func (h *Stages) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.remove.Execute(r.Context(), stageID); err != nil {
+	if err := h.remove.Execute(r.Context(), stageID, currentUserID(r)); err != nil {
 		if respondDomainError(w, err, errorIDs{StageID: stageID}) {
 			return
 		}

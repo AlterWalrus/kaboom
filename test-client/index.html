@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KABOOM · test client</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <strong class="brand">KABOOM</strong>
+    <span id="health" class="health" title="GET /health">—</span>
+    <input id="api-base" class="api-base" placeholder="API base" title="Base URL de la API">
+    <div id="auth" class="auth"></div>
+  </header>
+
+  <div id="flash" class="flash" hidden></div>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <h2>Tableros</h2>
+      <form id="board-form" class="stack">
+        <input id="board-name" placeholder="Nombre" required maxlength="160">
+        <input id="board-desc" placeholder="Descripción (opcional)" maxlength="2000">
+        <button type="submit">Crear</button>
+      </form>
+      <ul id="board-list" class="board-list"></ul>
+    </aside>
+
+    <section class="content">
+      <p id="empty" class="empty">Inicia sesión y selecciona un tablero.</p>
+
+      <div id="board-view" hidden>
+        <header class="board-head">
+          <input id="board-title-input" maxlength="160" aria-label="Nombre del tablero">
+          <input id="board-desc-input" maxlength="2000" aria-label="Descripción del tablero">
+          <button id="board-save" type="button">Guardar</button>
+          <button id="board-delete" type="button" class="danger">Eliminar</button>
+        </header>
+
+        <div class="labels-bar">
+          <span class="labels-list" id="labels-list"></span>
+          <button id="label-add" type="button">+ Etiqueta</button>
+        </div>
+
+        <nav class="tabs">
+          <button type="button" data-tab="board" class="active">Tablero</button>
+          <button type="button" data-tab="metrics">Métricas</button>
+          <button type="button" data-tab="history">Historial</button>
+        </nav>
+
+        <section id="tab-board">
+          <div class="toolbar">
+            <button id="add-stage" type="button">Nueva etapa</button>
+          </div>
+          <div id="columns" class="columns"></div>
+        </section>
+
+        <section id="tab-metrics" hidden></section>
+        <section id="tab-history" hidden></section>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="stage-dialog">
+    <form id="stage-form">
+      <h2 id="stage-dialog-title">Etapa</h2>
+      <label>Nombre
+        <input id="stage-name" required maxlength="100">
+      </label>
+      <label>Límite WIP
+        <input id="stage-wip" type="number" min="0" value="0" title="0 = sin límite">
+      </label>
+      <div class="dialog-actions">
+        <button type="button" data-close="stage-dialog">Cancelar</button>
+        <button type="submit">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="task-dialog">
+    <form id="task-form">
+      <h2 id="task-dialog-title">Tarea</h2>
+      <label>Título
+        <input id="task-title" required maxlength="200">
+      </label>
+      <label>Descripción
+        <textarea id="task-description" rows="3" maxlength="2000"></textarea>
+      </label>
+      <label>Prioridad
+        <select id="task-priority"></select>
+      </label>
+      <label>Asignado a
+        <select id="task-assignee"></select>
+      </label>
+      <fieldset class="labels-field">
+        <legend>Etiquetas</legend>
+        <div id="task-labels" class="labels-checks"></div>
+      </fieldset>
+
+      <div id="task-movements" class="movements" hidden>
+        <h3>Movimientos</h3>
+        <ul id="task-movements-list"></ul>
+      </div>
+
+      <div class="dialog-actions">
+        <button id="task-delete" type="button" class="danger" hidden>Eliminar</button>
+        <button type="button" data-close="task-dialog">Cancelar</button>
+        <button type="submit">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

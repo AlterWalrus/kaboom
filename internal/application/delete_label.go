@@ -16,7 +16,7 @@ func NewDeleteLabel(repo board.Repository) *DeleteLabel {
 	return &DeleteLabel{repo: repo}
 }
 
-// Execute removes the label by id.
-func (uc *DeleteLabel) Execute(ctx context.Context, labelID int64) error {
-	return uc.repo.DeleteLabel(ctx, labelID)
+// Execute removes the label by id and records the actor.
+func (uc *DeleteLabel) Execute(ctx context.Context, labelID int64, userID int64) error {
+	return uc.repo.DeleteLabel(ctx, labelID, userID)
 }

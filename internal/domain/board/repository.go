@@ -76,11 +76,13 @@ type Repository interface {
 	// ErrBoardNotFound.
 	CreateLabel(ctx context.Context, label Label, userID int64) (Label, error)
 
-	// UpdateLabel modifies the name and/or color of a label.
+	// UpdateLabel modifies the name and/or color of a label. A label whose
+	// board was soft deleted reports ErrLabelNotFound, like every other child.
 	UpdateLabel(ctx context.Context, labelID int64, name, color *string) (Label, error)
 
-	// DeleteLabel removes a label by id.
-	DeleteLabel(ctx context.Context, labelID int64) error
+	// DeleteLabel removes a label and records the label_removed action. A
+	// label whose board was soft deleted reports ErrLabelNotFound.
+	DeleteLabel(ctx context.Context, labelID int64, userID int64) error
 
 	// FindAssignee returns the user a task can be assigned to, or
 	// ErrUserNotFound.

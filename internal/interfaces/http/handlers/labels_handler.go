@@ -137,7 +137,7 @@ func (h *Labels) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := h.delete.Execute(r.Context(), id)
+	err := h.delete.Execute(r.Context(), id, currentUserID(r))
 	if err != nil {
 		if respondDomainError(w, err, errorIDs{LabelID: id}) {
 			return

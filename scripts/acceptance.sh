@@ -512,6 +512,7 @@ section_labels() {
     other_labels=$(j '.id')
     call POST /boards/$other_labels/labels '{"name":"bug"}'
     check 'the same name is allowed on another board' 201 "$code"
+    other_bug=$(j '.id')
 
     call POST /boards/$label_board/labels '{"name":""}'
     check 'a blank label name is rejected' 400 "$code"
@@ -539,6 +540,12 @@ section_labels() {
     call POST /boards/$other_labels/labels '{"name":"x"}'
     check 'labels on a soft-deleted board answer 404' board_not_found "$(j '.error.code')"
 
+    call PUT "/labels/$other_bug" '{"color":"#000000"}'
+    check 'a label of a soft-deleted board is unreachable' label_not_found "$(j '.error.code')"
+
+    call DELETE "/labels/$other_bug"
+    check 'a label of a soft-deleted board cannot be deleted' label_not_found "$(j '.error.code')"
+
     call PUT "/labels/$bug" '{"color":"#fd7e14"}'
     check 'PUT /labels/{id} -> 200' 200 "$code"
     check 'a label update keeps the name' bug "$(j '.name')"
@@ -559,9 +566,12 @@ section_labels() {
     check 'an unknown label delete answers 404' label_not_found "$(j '.error.code')"
 
     call GET /boards/$label_board/activity
-    check 'creating a label writes label_added' 'label_added,label_added,board_created' \
+    check 'the feed records label_added and label_removed' \
+        'label_removed,label_added,label_added,board_created' \
         "$(j '[.[].action_type] | join(",")')"
-    check 'the label entries carry their names' 'mejora,bug,' \
+    check 'the removal keeps the label name' mejora "$(j '.[0].payload.name')"
+    check 'the removal keeps the label id' "$mejora" "$(j '.[0].payload.label_id')"
+    check 'the label entries carry their names' 'mejora,mejora,bug,' \
         "$(j '[.[] | (.payload.name // "")] | join(",")')"
 }
 

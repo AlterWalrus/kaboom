@@ -60,10 +60,20 @@ func (r *BoardRepository) CreateLabel(ctx context.Context, label board.Label, us
 	return label, nil
 }
 
-// UpdateLabel updates an existing label.
+// UpdateLabel updates an existing label. A label whose board was soft deleted
+// is unreachable, so it reports ErrLabelNotFound like every other child.
 func (r *BoardRepository) UpdateLabel(ctx context.Context, labelID int64, name, color *string) (board.Label, error) {
-	res, err := r.db.ExecContext(ctx, updateLabelSQL, name, color, labelID)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
+		return board.Label{}, fmt.Errorf("begin update label: %w", err)
+	}
+	defer tx.Rollback()
+
+	if _, _, err := labelOnLiveBoard(ctx, tx, labelID); err != nil {
+		return board.Label{}, err
+	}
+
+	if _, err := tx.ExecContext(ctx, updateLabelSQL, name, color, labelID); err != nil {
 		if strings.Contains(err.Error(), "1062") || strings.Contains(err.Error(), "Duplicate entry") {
 			if name != nil {
 				return board.Label{}, &board.LabelNameTakenError{Name: *name}
@@ -72,41 +82,72 @@ func (r *BoardRepository) UpdateLabel(ctx context.Context, labelID int64, name, 
 		}
 		return board.Label{}, fmt.Errorf("update label %d: %w", labelID, err)
 	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return board.Label{}, fmt.Errorf("check affected rows: %w", err)
-	}
-	if affected == 0 {
-		// Check if it exists
-		var exists int
-		if err := r.db.QueryRowContext(ctx, "SELECT 1 FROM label WHERE id = ?", labelID).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
-			return board.Label{}, board.ErrLabelNotFound
-		}
-	}
 
 	var l board.Label
-	err = r.db.QueryRowContext(ctx, findLabelSQL, labelID).Scan(&l.ID, &l.BoardID, &l.Name, &l.Color)
+	err = tx.QueryRowContext(ctx, findLabelSQL, labelID).Scan(&l.ID, &l.BoardID, &l.Name, &l.Color)
 	if errors.Is(err, sql.ErrNoRows) {
 		return board.Label{}, board.ErrLabelNotFound
 	}
 	if err != nil {
 		return board.Label{}, fmt.Errorf("find updated label: %w", err)
 	}
+
+	if err := tx.Commit(); err != nil {
+		return board.Label{}, fmt.Errorf("commit update label: %w", err)
+	}
 	return l, nil
 }
 
-// DeleteLabel removes a label.
-func (r *BoardRepository) DeleteLabel(ctx context.Context, labelID int64) error {
-	res, err := r.db.ExecContext(ctx, deleteLabelSQL, labelID)
+// DeleteLabel removes a label and records the label_removed action in the same
+// transaction. A label whose board was soft deleted reports ErrLabelNotFound.
+func (r *BoardRepository) DeleteLabel(ctx context.Context, labelID int64, userID int64) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
+		return fmt.Errorf("begin delete label: %w", err)
+	}
+	defer tx.Rollback()
+
+	boardID, name, err := labelOnLiveBoard(ctx, tx, labelID)
+	if err != nil {
+		return err
+	}
+
+	if _, err := tx.ExecContext(ctx, deleteLabelSQL, labelID); err != nil {
 		return fmt.Errorf("delete label %d: %w", labelID, err)
 	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("check affected rows: %w", err)
+
+	if err := logAction(ctx, tx, boardID, nil, &userID, board.ActionLabelRemoved, map[string]any{
+		"label_id": labelID,
+		"name":     name,
+	}); err != nil {
+		return err
 	}
-	if affected == 0 {
-		return board.ErrLabelNotFound
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit delete label %d: %w", labelID, err)
 	}
 	return nil
+}
+
+// labelOnLiveBoard returns a label's board and name, joined to a live board so
+// a label on a soft-deleted board is reported as ErrLabelNotFound.
+func labelOnLiveBoard(ctx context.Context, q querier, labelID int64) (int64, string, error) {
+	var (
+		boardID int64
+		name    string
+	)
+
+	err := q.QueryRowContext(ctx, `
+SELECT l.board_id, l.name
+FROM label AS l
+JOIN board AS b ON b.id = l.board_id AND b.deleted_at IS NULL
+WHERE l.id = ?`, labelID).Scan(&boardID, &name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", board.ErrLabelNotFound
+	}
+	if err != nil {
+		return 0, "", fmt.Errorf("find label %d: %w", labelID, err)
+	}
+
+	return boardID, name, nil
 }

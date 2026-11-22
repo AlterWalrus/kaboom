@@ -16,9 +16,13 @@ func NewGetCurrentUser(repo board.Repository) *GetCurrentUser {
 	return &GetCurrentUser{repo: repo}
 }
 
-// Execute returns the active user. In the current phase without auth tokens,
-// it resolves to the default root user (id: 1).
+// Execute returns the user carried by the request context. The auth middleware
+// resolves the bearer token to an id before the handler runs.
 func (uc *GetCurrentUser) Execute(ctx context.Context) (board.User, error) {
-	const defaultUserID = 1
-	return uc.repo.FindUser(ctx, defaultUserID)
+	userID, ok := UserIDFromContext(ctx)
+	if !ok {
+		return board.User{}, ErrUnauthenticated
+	}
+
+	return uc.repo.FindUser(ctx, userID)
 }

@@ -5,12 +5,18 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"kanban-dashboard/internal/domain/board"
 )
+
+// ErrInvalidToken reports a token that is malformed, not signed with the
+// expected key, or expired.
+var ErrInvalidToken = errors.New("invalid token")
 
 // TokenService creates and validates JWT tokens signed with HS256.
 type TokenService struct {
@@ -71,4 +77,50 @@ func (s *TokenService) GenerateToken(u board.User) (string, error) {
 	signatureB64 := base64.RawURLEncoding.EncodeToString(signature)
 
 	return unsignedToken + "." + signatureB64, nil
+}
+
+// ValidateToken verifies the signature and expiry of a JWT and returns the user
+// id carried in its subject.
+func (s *TokenService) ValidateToken(token string) (int64, error) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return 0, ErrInvalidToken
+	}
+
+	headerJSON, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return 0, ErrInvalidToken
+	}
+	var header jwtHeader
+	if err := json.Unmarshal(headerJSON, &header); err != nil || header.Alg != "HS256" {
+		return 0, ErrInvalidToken
+	}
+
+	mac := hmac.New(sha256.New, s.secret)
+	mac.Write([]byte(parts[0] + "." + parts[1]))
+	expected := mac.Sum(nil)
+
+	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil || !hmac.Equal(expected, signature) {
+		return 0, ErrInvalidToken
+	}
+
+	payloadJSON, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return 0, ErrInvalidToken
+	}
+	var payload jwtPayload
+	if err := json.Unmarshal(payloadJSON, &payload); err != nil {
+		return 0, ErrInvalidToken
+	}
+	if payload.Exp <= time.Now().UTC().Unix() {
+		return 0, ErrInvalidToken
+	}
+
+	userID, err := strconv.ParseInt(payload.Sub, 10, 64)
+	if err != nil || userID <= 0 {
+		return 0, ErrInvalidToken
+	}
+
+	return userID, nil
 }

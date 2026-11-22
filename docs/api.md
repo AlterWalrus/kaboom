@@ -87,12 +87,11 @@ board (see §14).
 | `GET` | `/health/db` | no |
 
 > **Implementation status.** Every endpoint in this table is part of the v1
-> contract. Boards, stages, tasks, history, metrics and health are implemented
-> today. `auth`, `users`, `priorities` and the label endpoints
-> (`POST /boards/{id}/labels`, `PUT /labels/{id}`, `DELETE /labels/{id}`,
-> `PUT /tasks/{id}/labels`) belong to other slices and currently answer
-> `404 not_found`. Until they land the API does not check the `Authorization`
-> header, so every request works without a token.
+> contract. Boards, stages, tasks, history, metrics, health, auth, users and
+> priorities are implemented today, and every protected route checks the
+> `Authorization` header. The label slice is partially implemented: `PUT` and
+> `DELETE /labels/{id}` work, while `POST /boards/{id}/labels` and
+> `PUT /tasks/{id}/labels` still answer `404 not_found`.
 
 ---
 
@@ -700,7 +699,7 @@ and every write endpoint appends its own activity entry.
 | `task_title` | read from the task when the history is fetched, so a rename shows the new title |
 | `from_stage` | `null` only for rows written outside the API; the move endpoint always knows the source |
 | `to_stage` | always present |
-| `user` | `null` until authentication ships; then `{ "id", "user_name" }` |
+| `user` | `null` until the write endpoints record the authenticated actor; then `{ "id", "user_name" }` |
 | `moved_at` | when the change happened |
 
 ### `GET /boards/{id}/movements`
@@ -767,8 +766,8 @@ Rules the backend keeps:
   field with its current value still counts as an edit.
 - Reordering stages writes no entry (the stage rows themselves do not change).
 - Deleting a board writes no entry: the board is unreachable afterwards.
-- `user` is `null` in v1 because there is no authenticated user yet; the columns
-  and the JSON shape are final.
+- `user` is `null` in v1 because the write endpoints do not record the
+  authenticated actor yet; the columns and the JSON shape are final.
 
 ---
 
@@ -1049,9 +1048,8 @@ Also pings MySQL, with a 2 second timeout.
 
 ## 16. Smoke test
 
-> The `register` call below assumes the auth slice has landed. Until then, drop
-> it and the `AUTH` header: the current backend accepts every request without a
-> token.
+> The script registers a user first because every protected route requires a
+> bearer token.
 
 Against a fresh database (`./scripts/db-reset.sh`):
 

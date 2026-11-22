@@ -13,8 +13,8 @@ type stageRefResponse struct {
 	Name string `json:"stage_name"`
 }
 
-// actorResponse is the user behind a recorded action. Authentication does not
-// exist yet, so both history endpoints currently send null.
+// actorResponse is the user behind a recorded action. The write endpoints do
+// not record the authenticated actor yet, so both history endpoints send null.
 type actorResponse struct {
 	ID   int64  `json:"id"`
 	Name string `json:"user_name"`

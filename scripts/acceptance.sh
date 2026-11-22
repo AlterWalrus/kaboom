@@ -15,10 +15,13 @@ set -eu
 cd "$(dirname "$0")/.."
 
 BASE_URL=${BASE_URL:-http://localhost:8080}
-SECTIONS=${SECTIONS:-boards boardwrite stages tasks move history metrics health routing layering}
+SECTIONS=${SECTIONS:-auth boards boardwrite stages tasks move history metrics health routing layering}
 
 TMP=$(mktemp)
-trap 'rm -f "$TMP"' EXIT INT TERM
+AUTH_FILE=$(mktemp)
+trap 'rm -f "$TMP" "$AUTH_FILE"' EXIT INT TERM
+
+TOKEN=""
 
 passed=0
 failed=0
@@ -38,9 +41,10 @@ call() {
 
     if [ -n "$_data" ]; then
         code=$(curl -s -o "$TMP" -w '%{http_code}' -X "$_method" \
-            -H 'Content-Type: application/json' -d "$_data" "$BASE_URL$_path")
+            -H "@$AUTH_FILE" -H 'Content-Type: application/json' -d "$_data" "$BASE_URL$_path")
     else
-        code=$(curl -s -o "$TMP" -w '%{http_code}' -X "$_method" "$BASE_URL$_path")
+        code=$(curl -s -o "$TMP" -w '%{http_code}' -X "$_method" \
+            -H "@$AUTH_FILE" "$BASE_URL$_path")
     fi
     body=$(cat "$TMP")
 }
@@ -66,6 +70,83 @@ wait_for_api() {
     done
     echo "api is not reachable at $BASE_URL" >&2
     exit 1
+}
+
+# authenticate registers the user every other section runs as and writes its
+# token to AUTH_FILE, which call() sends on every request.
+authenticate() {
+    code=$(curl -s -o "$TMP" -w '%{http_code}' -X POST "$BASE_URL/auth/register" \
+        -H 'Content-Type: application/json' \
+        -d '{"user_name":"acceptance","email":"acceptance@example.com","password":"correcthorse"}')
+    if [ "$code" != "201" ]; then
+        echo "could not register the acceptance user (HTTP $code)" >&2
+        cat "$TMP" >&2
+        exit 1
+    fi
+
+    TOKEN=$(sed -E 's/.*"token":"([^"]+)".*/\1/' "$TMP")
+    printf 'Authorization: Bearer %s\n' "$TOKEN" > "$AUTH_FILE"
+}
+
+# ---------------------------------------------------------------------------
+# auth
+# ---------------------------------------------------------------------------
+
+section_auth() {
+    printf '\n== auth ==\n'
+
+    # The acceptance user is registered before the sections run.
+    call GET /auth/me
+    check 'GET /auth/me -> 200' 200 "$code"
+    check 'GET /auth/me returns the token user' acceptance "$(j '.user_name')"
+    check 'GET /auth/me exposes the documented keys' \
+        'created_at,email,id,user_name' "$(j 'keys | join(",")')"
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' "$BASE_URL/auth/me")
+    body=$(cat "$TMP")
+    check 'GET /auth/me without a token -> 401' 401 "$code"
+    check 'a missing token is missing_token' missing_token "$(j '.error.code')"
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' "$BASE_URL/auth/me" \
+        -H 'Authorization: Bearer garbage')
+    body=$(cat "$TMP")
+    check 'GET /auth/me with a bad token -> 401' 401 "$code"
+    check 'a bad token is invalid_token' invalid_token "$(j '.error.code')"
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' "$BASE_URL/boards")
+    body=$(cat "$TMP")
+    check 'a protected endpoint without a token -> 401' 401 "$code"
+    check 'the protected route reports missing_token' missing_token "$(j '.error.code')"
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' "$BASE_URL/boards" \
+        -H 'Authorization: Bearer garbage')
+    body=$(cat "$TMP")
+    check 'a protected endpoint with a bad token -> 401' 401 "$code"
+    check 'the protected route reports invalid_token' invalid_token "$(j '.error.code')"
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' "$BASE_URL/health")
+    body=$(cat "$TMP")
+    check 'health still needs no token' 200 "$code"
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' -X POST "$BASE_URL/auth/register" \
+        -H 'Content-Type: application/json' \
+        -d '{"user_name":"authuser","email":"authuser@example.com","password":"correcthorse"}')
+    body=$(cat "$TMP")
+    check 'register needs no token' 201 "$code"
+    check 'register returns a token' string "$(j '.token | type')"
+    authuser_token=$(j '.token')
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' "$BASE_URL/auth/me" \
+        -H "Authorization: Bearer $authuser_token")
+    body=$(cat "$TMP")
+    check 'a token identifies its own user' authuser "$(j '.user_name')"
+
+    code=$(curl -s -o "$TMP" -w '%{http_code}' -X POST "$BASE_URL/auth/login" \
+        -H 'Content-Type: application/json' \
+        -d '{"email":"authuser@example.com","password":"correcthorse"}')
+    body=$(cat "$TMP")
+    check 'login needs no token' 200 "$code"
+    check 'login returns a token' string "$(j '.token | type')"
 }
 
 # ---------------------------------------------------------------------------
@@ -1172,6 +1253,7 @@ wait_for_api
 # The checks build their own fixtures, so the default seed would add boards,
 # users and ids that collide with them. Reset the schema only.
 SEED=0 ./scripts/db-reset.sh >/dev/null
+authenticate
 
 for section in $SECTIONS; do
     "section_$section"

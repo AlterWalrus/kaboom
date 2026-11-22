@@ -14,21 +14,24 @@ const (
 	CodeMethodNotAllowed = "method_not_allowed"
 	CodeInternalError    = "internal_error"
 
-	CodeValidationError   = "validation_error"
-	CodeBoardNotFound     = "board_not_found"
-	CodeStageNotFound     = "stage_not_found"
-	CodeTaskNotFound      = "task_not_found"
-	CodeUserNotFound      = "user_not_found"
-	CodeInvalidPriority   = "invalid_priority"
-	CodeLabelNotInBoard   = "label_not_in_board"
-	CodeStageNotInBoard   = "stage_not_in_board"
-	CodeUseMoveEndpoint   = "use_move_endpoint"
-	CodeWipLimitExceeded  = "wip_limit_exceeded"
-	CodeWipLimitReached   = "wip_limit_reached"
-	CodeStageInUse        = "stage_in_use"
-	CodeStageOrderInvalid = "stage_order_invalid"
-	CodeUserNameTaken     = "user_name_taken"
-	CodeEmailTaken        = "email_taken"
+	CodeMissingToken = "missing_token"
+	CodeInvalidToken = "invalid_token"
+
+	CodeValidationError    = "validation_error"
+	CodeBoardNotFound      = "board_not_found"
+	CodeStageNotFound      = "stage_not_found"
+	CodeTaskNotFound       = "task_not_found"
+	CodeUserNotFound       = "user_not_found"
+	CodeInvalidPriority    = "invalid_priority"
+	CodeLabelNotInBoard    = "label_not_in_board"
+	CodeStageNotInBoard    = "stage_not_in_board"
+	CodeUseMoveEndpoint    = "use_move_endpoint"
+	CodeWipLimitExceeded   = "wip_limit_exceeded"
+	CodeWipLimitReached    = "wip_limit_reached"
+	CodeStageInUse         = "stage_in_use"
+	CodeStageOrderInvalid  = "stage_order_invalid"
+	CodeUserNameTaken      = "user_name_taken"
+	CodeEmailTaken         = "email_taken"
 	CodeInvalidCredentials = "invalid_credentials"
 )
 
@@ -37,21 +40,24 @@ var errorMessages = map[string]string{
 	CodeMethodNotAllowed: "Método no permitido.",
 	CodeInternalError:    "Ocurrió un error inesperado.",
 
-	CodeValidationError:   "Los datos enviados no son válidos.",
-	CodeBoardNotFound:     "El tablero no existe.",
-	CodeStageNotFound:     "La etapa no existe.",
-	CodeTaskNotFound:      "La tarea no existe.",
-	CodeUserNotFound:      "El usuario no existe.",
-	CodeInvalidPriority:   "La prioridad no existe.",
-	CodeLabelNotInBoard:   "Alguna etiqueta no pertenece al tablero.",
-	CodeStageNotInBoard:   "La etapa no pertenece al tablero de la tarea.",
-	CodeUseMoveEndpoint:   "Para cambiar de etapa use el endpoint de movimiento.",
-	CodeWipLimitExceeded:  "El límite WIP no puede ser menor que las tareas actuales de la etapa.",
-	CodeWipLimitReached:   "La etapa alcanzó su límite WIP.",
-	CodeStageInUse:        "La etapa tiene tareas o historial asociado.",
-	CodeStageOrderInvalid: "El orden de etapas no es válido.",
-	CodeUserNameTaken:     "El nombre de usuario ya está en uso.",
-	CodeEmailTaken:        "El correo electrónico ya está registrado.",
+	CodeMissingToken: "Falta el token de autenticación.",
+	CodeInvalidToken: "El token de autenticación no es válido.",
+
+	CodeValidationError:    "Los datos enviados no son válidos.",
+	CodeBoardNotFound:      "El tablero no existe.",
+	CodeStageNotFound:      "La etapa no existe.",
+	CodeTaskNotFound:       "La tarea no existe.",
+	CodeUserNotFound:       "El usuario no existe.",
+	CodeInvalidPriority:    "La prioridad no existe.",
+	CodeLabelNotInBoard:    "Alguna etiqueta no pertenece al tablero.",
+	CodeStageNotInBoard:    "La etapa no pertenece al tablero de la tarea.",
+	CodeUseMoveEndpoint:    "Para cambiar de etapa use el endpoint de movimiento.",
+	CodeWipLimitExceeded:   "El límite WIP no puede ser menor que las tareas actuales de la etapa.",
+	CodeWipLimitReached:    "La etapa alcanzó su límite WIP.",
+	CodeStageInUse:         "La etapa tiene tareas o historial asociado.",
+	CodeStageOrderInvalid:  "El orden de etapas no es válido.",
+	CodeUserNameTaken:      "El nombre de usuario ya está en uso.",
+	CodeEmailTaken:         "El correo electrónico ya está registrado.",
 	CodeInvalidCredentials: "Las credenciales no son válidas.",
 }
 

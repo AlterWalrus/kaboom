@@ -127,8 +127,8 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request) {
 // Me handles GET /auth/me.
 func (h *Auth) Me(w http.ResponseWriter, r *http.Request) {
 	user, err := h.getCurrentUser.Execute(r.Context())
-	if errors.Is(err, board.ErrUserNotFound) {
-		RespondError(w, http.StatusNotFound, CodeNotFound, nil)
+	if errors.Is(err, application.ErrUnauthenticated) || errors.Is(err, board.ErrUserNotFound) {
+		RespondError(w, http.StatusUnauthorized, CodeInvalidToken, nil)
 		return
 	}
 	if err != nil {

@@ -28,7 +28,7 @@ function buildCollapsedRail(stage, wip) {
   return rail;
 }
 
-function buildColumnHeader(stage, count, wip, onCollapse) {
+function buildColumnHeader(stage, count, wip, onCollapse, onQuickAdd) {
   const header = document.createElement("div");
   header.className = "column-header";
 
@@ -54,6 +54,17 @@ function buildColumnHeader(stage, count, wip, onCollapse) {
   badge.className = `wip-badge ${wip.cls}`;
   badge.textContent = wip.text;
   actions.appendChild(badge);
+
+  const addBtn = document.createElement("button");
+  addBtn.className = "icon-btn";
+  addBtn.type = "button";
+  addBtn.title = `Nueva tarjeta en ${stage.stage_name}`;
+  addBtn.textContent = "+";
+  addBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onQuickAdd();
+  });
+  actions.appendChild(addBtn);
 
   const btn = document.createElement("button");
   btn.className = "icon-btn";
@@ -82,7 +93,7 @@ function clearDragHighlights(container) {
 }
 
 export function renderBoardView(container, board, collapsedIds, callbacks) {
-  const { onToggleCollapse, onMoveTask } = callbacks;
+  const { onToggleCollapse, onMoveTask, onOpenCreate } = callbacks;
   container.replaceChildren();
 
   const stages = [...(board.stages || [])].sort((a, b) => a.position - b.position);
@@ -114,7 +125,13 @@ export function renderBoardView(container, board, collapsedIds, callbacks) {
     col.dataset.stageId = String(stage.id);
 
     const rail = buildCollapsedRail(stage, wip);
-    const header = buildColumnHeader(stage, stageTasks.length, wip, () => onToggleCollapse(stage.id));
+    const header = buildColumnHeader(
+      stage,
+      stageTasks.length,
+      wip,
+      () => onToggleCollapse(stage.id),
+      () => onOpenCreate(stage.id)
+    );
 
     const body = document.createElement("div");
     body.className = "column-body";

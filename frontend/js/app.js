@@ -1,19 +1,24 @@
 import { api, getToken } from "./api.js";
 import { renderAuthStub } from "./auth-stub.js";
 import { renderBoardView } from "./board.js";
+import { createTaskModal } from "./task-modal.js";
 import { initTheme } from "./theme.js";
 import { showToast } from "./toast.js";
 
 const state = {
   boards: [],
+  priorities: [],
   currentBoard: null,
   collapsedIds: new Set(),
 };
 
 const boardView = document.getElementById("board-view");
 const boardSelect = document.getElementById("board-select");
+const openModalBtn = document.getElementById("open-modal-btn");
 const kpiWip = document.getElementById("kpi-wip");
 const kpiDone = document.getElementById("kpi-done");
+
+const taskModal = createTaskModal(handleCreateTask);
 
 async function checkApiStatus() {
   const led = document.getElementById("api-led");
@@ -57,7 +62,37 @@ function drawCurrentBoard() {
       drawCurrentBoard();
     },
     onMoveTask: handleMoveTask,
+    onOpenCreate: (stageId) => openCreateModal(stageId),
   });
+}
+
+function openCreateModal(defaultStageId) {
+  if (!state.currentBoard) return;
+  taskModal.open({
+    stages: state.currentBoard.stages || [],
+    priorities: state.priorities,
+    labels: state.currentBoard.labels || [],
+    defaultStageId,
+  });
+}
+
+async function handleCreateTask(stageId, payload) {
+  try {
+    const created = await api.createTask(stageId, payload);
+    state.currentBoard = await api.getBoard(state.currentBoard.id);
+    drawCurrentBoard();
+    showToast("Tarjeta creada", `#${created.id} añadida al tablero.`, "success");
+    return true;
+  } catch (err) {
+    if (err.status === 409) {
+      const stage = (state.currentBoard?.stages || []).find((s) => s.id === stageId);
+      const stageName = stage ? stage.stage_name : "destino";
+      showToast("Límite WIP alcanzado (409)", `No se pueden crear más tarjetas en "${stageName}".`);
+      return false;
+    }
+    handleApiError(err, "Error al crear tarjeta");
+    return false;
+  }
 }
 
 async function handleMoveTask(taskId, targetStageId) {
@@ -106,11 +141,14 @@ async function selectBoard(boardId) {
 
 async function loadWorkspace() {
   try {
-    state.boards = await api.listBoards();
+    const [boards, priorities] = await Promise.all([api.listBoards(), api.listPriorities()]);
+    state.boards = boards;
+    state.priorities = priorities;
     boardSelect.replaceChildren();
 
     if (state.boards.length === 0) {
       boardSelect.hidden = true;
+      openModalBtn.hidden = true;
       boardView.replaceChildren();
       const empty = document.createElement("section");
       empty.className = "empty-state";
@@ -131,6 +169,7 @@ async function loadWorkspace() {
     });
 
     boardSelect.hidden = false;
+    openModalBtn.hidden = false;
     await selectBoard(state.boards[0].id);
   } catch (err) {
     handleApiError(err, "Error de API");
@@ -140,6 +179,7 @@ async function loadWorkspace() {
 function boot() {
   if (!getToken()) {
     boardSelect.hidden = true;
+    openModalBtn.hidden = true;
     kpiWip.textContent = "--";
     kpiDone.textContent = "--";
     renderAuthStub(boardView, loadWorkspace);
@@ -149,6 +189,22 @@ function boot() {
 }
 
 boardSelect.addEventListener("change", (e) => selectBoard(Number(e.target.value)));
+openModalBtn.addEventListener("click", () => {
+  const firstStage = [...(state.currentBoard?.stages || [])].sort((a, b) => a.position - b.position)[0];
+  openCreateModal(firstStage?.id);
+});
+
+document.addEventListener("keydown", (e) => {
+  const tag = document.activeElement?.tagName;
+  const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+  if (e.key === "Escape") {
+    taskModal.close();
+  } else if (!typing && e.key.toLowerCase() === "n" && state.currentBoard) {
+    e.preventDefault();
+    const firstStage = [...(state.currentBoard.stages || [])].sort((a, b) => a.position - b.position)[0];
+    openCreateModal(firstStage?.id);
+  }
+});
 
 initTheme(document.getElementById("theme-toggle"));
 checkApiStatus();

@@ -1,0 +1,52 @@
+:root {
+  --bg-canvas: #141517;
+  --bg-surface: #1b1d20;
+  --bg-column: #191b1e;
+  --bg-card: #23262a;
+  --bg-card-hover: #2a2e33;
+  --border-subtle: #2e3238;
+  --border-card: #363b42;
+  --text-high: #eeede8;
+  --text-mid: #c5c4be;
+  --text-muted: #84858a;
+
+  --brand-kaboom: #ff5520;
+  --brand-kaboom-hover: #ff6b3d;
+  --wip-ok: #22c55e;
+  --wip-warn: #f59e0b;
+  --wip-full: #ef4444;
+  --prio-high: #ef4444;
+  --prio-mid: #f59e0b;
+  --prio-low: #38bdf8;
+
+  --shadow-card: 0 2px 0 #0b0c0d;
+  --shadow-drag: 0 12px 24px rgba(0, 0, 0, 0.55);
+  --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --dot-grid: radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+
+  --font-sans: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
+  --radius-sm: 4px;
+  --radius-md: 5px;
+  --radius-lg: 6px;
+}
+
+[data-theme="light"] {
+  --bg-canvas: #e4e2dc;
+  --bg-surface: #eceae4;
+  --bg-column: #dad8d0;
+  --bg-card: #f5f4f0;
+  --bg-card-hover: #ffffff;
+  --border-subtle: #c5c2b8;
+  --border-card: #bdbab0;
+  --text-high: #181816;
+  --text-mid: #3a3a35;
+  --text-muted: #6e6d66;
+
+  --brand-kaboom: #ff4814;
+  --brand-kaboom-hover: #e63b0a;
+  --shadow-card: 0 2px 0 #b8b5ab;
+  --shadow-drag: 0 12px 24px rgba(24, 24, 22, 0.18);
+  --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --dot-grid: radial-gradient(rgba(24, 24, 22, 0.065) 1px, transparent 1px);
+}

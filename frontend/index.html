@@ -1,13 +1,41 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="dark">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Kanban Dashboard</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kaboom — Tablero Kanban</title>
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/base.css" />
 </head>
 <body>
-  <!-- TODO: consume the REST API to render boards, stages, tasks and metrics. -->
-  <h1>Kanban Dashboard</h1>
-  <p>En construcción.</p>
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="brand">
+        <span class="brand-badge">💣</span>
+        <span>Kaboom</span>
+      </div>
+    </div>
+
+    <div class="kpi-strip">
+      <div class="kpi-pill">
+        <span class="led" id="api-led"></span>
+        API: <strong id="api-status">CONECTANDO...</strong>
+      </div>
+    </div>
+
+    <div class="actions-group">
+      <button class="btn" id="theme-toggle" title="Cambiar entre modo oscuro y piedra mate">🌓 Tema</button>
+    </div>
+  </header>
+
+  <main class="board-wrapper" id="board-view">
+    <section class="empty-state">
+      <h2>Tablero Kanban</h2>
+      <p>Inicializando espacio de trabajo…</p>
+    </section>
+  </main>
+
+  <div class="toast-container" id="toast-container"></div>
+  <script type="module" src="./js/app.js"></script>
 </body>
 </html>

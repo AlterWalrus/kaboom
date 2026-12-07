@@ -73,6 +73,9 @@ export const api = {
     request(`/stages/${stageId}/tasks`, { method: "POST", body: payload }),
   updateTask: (taskId, payload) =>
     request(`/tasks/${taskId}`, { method: "PUT", body: payload }),
+  replaceTaskLabels: (taskId, labelIds) =>
+    request(`/tasks/${taskId}/labels`, { method: "PUT", body: { label_ids: labelIds } }),
+  listTaskMovements: (taskId) => request(`/tasks/${taskId}/movements`),
   deleteTask: (taskId) => request(`/tasks/${taskId}`, { method: "DELETE" }),
   listPriorities: () => request("/priorities"),
   listUsers: () => request("/users"),

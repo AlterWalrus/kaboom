@@ -11,7 +11,7 @@ function safeHexColor(color) {
   return typeof color === "string" && HEX_COLOR_RE.test(color) ? color : null;
 }
 
-export function createCardElement(task, { isDone, nextStage, onMove, onDragStart, onDragEnd }) {
+export function createCardElement(task, { isDone, nextStage, onMove, onSelect, onDragStart, onDragEnd }) {
   const card = document.createElement("article");
   card.className = isDone ? "card is-done" : "card";
   card.draggable = true;
@@ -80,6 +80,10 @@ export function createCardElement(task, { isDone, nextStage, onMove, onDragStart
 
   footer.append(tagsWrap, assignee);
   card.append(top, title, footer);
+
+  if (onSelect) {
+    card.addEventListener("click", () => onSelect(task));
+  }
 
   card.addEventListener("dragstart", (e) => {
     card.classList.add("dragging");

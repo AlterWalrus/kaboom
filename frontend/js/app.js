@@ -1,6 +1,7 @@
 import { api, getToken } from "./api.js";
 import { renderAuthStub } from "./auth-stub.js";
 import { renderBoardView } from "./board.js";
+import { createTaskDrawer } from "./task-drawer.js";
 import { createTaskModal } from "./task-modal.js";
 import { initTheme } from "./theme.js";
 import { showToast } from "./toast.js";
@@ -8,6 +9,7 @@ import { showToast } from "./toast.js";
 const state = {
   boards: [],
   priorities: [],
+  users: [],
   currentBoard: null,
   collapsedIds: new Set(),
 };
@@ -19,6 +21,10 @@ const kpiWip = document.getElementById("kpi-wip");
 const kpiDone = document.getElementById("kpi-done");
 
 const taskModal = createTaskModal(handleCreateTask);
+const taskDrawer = createTaskDrawer({
+  onSave: handleSaveTask,
+  onDelete: handleDeleteTask,
+});
 
 async function checkApiStatus() {
   const led = document.getElementById("api-led");
@@ -63,7 +69,62 @@ function drawCurrentBoard() {
     },
     onMoveTask: handleMoveTask,
     onOpenCreate: (stageId) => openCreateModal(stageId),
+    onSelectTask: openTaskDrawer,
   });
+}
+
+function openTaskDrawer(task) {
+  if (!state.currentBoard) return;
+  taskDrawer.open({
+    task,
+    stages: state.currentBoard.stages || [],
+    priorities: state.priorities,
+    users: state.users,
+    labels: state.currentBoard.labels || [],
+    movementsPromise: api.listTaskMovements(task.id),
+  });
+}
+
+async function handleSaveTask(task, form) {
+  try {
+    if (form.targetStageId !== task.stage_id) {
+      await api.moveTask(task.id, form.targetStageId);
+    }
+    await api.updateTask(task.id, {
+      title: form.title,
+      description: form.description,
+      priority_id: form.priority_id,
+      assignee_id: form.assignee_id,
+    });
+    if ((state.currentBoard?.labels || []).length > 0) {
+      await api.replaceTaskLabels(task.id, form.label_ids);
+    }
+    state.currentBoard = await api.getBoard(state.currentBoard.id);
+    drawCurrentBoard();
+    showToast("Tarjeta actualizada", `#${task.id} guardada.`, "success");
+    return true;
+  } catch (err) {
+    if (err.status === 409) {
+      const stage = (state.currentBoard?.stages || []).find((s) => s.id === form.targetStageId);
+      showToast("Límite WIP alcanzado (409)", `La columna "${stage?.stage_name || "destino"}" está llena.`);
+      return false;
+    }
+    handleApiError(err, "Error al guardar tarjeta");
+    return false;
+  }
+}
+
+async function handleDeleteTask(taskId) {
+  try {
+    await api.deleteTask(taskId);
+    state.currentBoard = await api.getBoard(state.currentBoard.id);
+    drawCurrentBoard();
+    showToast("Tarjeta eliminada", `#${taskId} archivada del tablero.`, "success");
+    return true;
+  } catch (err) {
+    handleApiError(err, "Error al eliminar tarjeta");
+    return false;
+  }
 }
 
 function openCreateModal(defaultStageId) {
@@ -141,9 +202,14 @@ async function selectBoard(boardId) {
 
 async function loadWorkspace() {
   try {
-    const [boards, priorities] = await Promise.all([api.listBoards(), api.listPriorities()]);
+    const [boards, priorities, users] = await Promise.all([
+      api.listBoards(),
+      api.listPriorities(),
+      api.listUsers(),
+    ]);
     state.boards = boards;
     state.priorities = priorities;
+    state.users = users;
     boardSelect.replaceChildren();
 
     if (state.boards.length === 0) {
@@ -199,6 +265,7 @@ document.addEventListener("keydown", (e) => {
   const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
   if (e.key === "Escape") {
     taskModal.close();
+    taskDrawer.close();
   } else if (!typing && e.key.toLowerCase() === "n" && state.currentBoard) {
     e.preventDefault();
     const firstStage = [...(state.currentBoard.stages || [])].sort((a, b) => a.position - b.position)[0];

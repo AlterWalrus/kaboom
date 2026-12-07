@@ -93,7 +93,7 @@ function clearDragHighlights(container) {
 }
 
 export function renderBoardView(container, board, collapsedIds, callbacks) {
-  const { onToggleCollapse, onMoveTask, onOpenCreate } = callbacks;
+  const { onToggleCollapse, onMoveTask, onOpenCreate, onSelectTask } = callbacks;
   container.replaceChildren();
 
   const stages = [...(board.stages || [])].sort((a, b) => a.position - b.position);
@@ -142,6 +142,7 @@ export function renderBoardView(container, board, collapsedIds, callbacks) {
           isDone,
           nextStage,
           onMove: onMoveTask,
+          onSelect: onSelectTask,
           onDragStart: (t) => { draggedTask = t; },
           onDragEnd: () => {
             draggedTask = null;

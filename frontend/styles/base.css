@@ -4,6 +4,10 @@
   padding: 0;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 :focus-visible {
   outline: 2px solid var(--brand-kaboom);
   outline-offset: 2px;
@@ -127,6 +131,39 @@ body {
 .btn-primary:hover {
   background: var(--brand-kaboom-hover);
   border-color: var(--brand-kaboom-hover);
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-column);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 5px 9px;
+  width: 190px;
+}
+
+.search-box input {
+  border: none;
+  background: transparent;
+  color: var(--text-high);
+  font-size: 12.5px;
+  width: 100%;
+  outline: none;
+}
+
+.search-box input::placeholder {
+  color: var(--text-muted);
+}
+
+.kbd {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  padding: 1px 4px;
+  border-radius: 3px;
 }
 
 .board-wrapper {

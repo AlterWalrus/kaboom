@@ -11,7 +11,24 @@ function safeHexColor(color) {
   return typeof color === "string" && HEX_COLOR_RE.test(color) ? color : null;
 }
 
-export function createCardElement(task, { isDone, nextStage, onMove, onSelect, onDragStart, onDragEnd }) {
+function getAgingInfo(task, isActiveStage, enteredAt) {
+  if (!isActiveStage) return null;
+  const ref = enteredAt || task.updated_at || task.created_at;
+  if (!ref) return null;
+  const ms = Math.max(0, Date.now() - new Date(ref).getTime());
+  if (Number.isNaN(ms)) return null;
+
+  const mins = Math.floor(ms / 60000);
+  if (mins < 60) {
+    return { label: mins < 1 ? "<1m" : `${mins}m`, cls: "" };
+  }
+  const hours = Math.floor(mins / 60);
+  const label = hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  const cls = hours >= 48 ? "aging-crit" : hours >= 24 ? "aging-warn" : "";
+  return { label, cls };
+}
+
+export function createCardElement(task, { isDone, isActiveStage, enteredAt, nextStage, onMove, onSelect, onDragStart, onDragEnd }) {
   const card = document.createElement("article");
   card.className = isDone ? "card is-done" : "card";
   card.draggable = true;
@@ -29,6 +46,15 @@ export function createCardElement(task, { isDone, nextStage, onMove, onSelect, o
 
   const topRight = document.createElement("div");
   topRight.className = "card-top-right";
+
+  const aging = getAgingInfo(task, isActiveStage, enteredAt);
+  if (aging) {
+    const pill = document.createElement("span");
+    pill.className = `cycle-pill ${aging.cls}`.trim();
+    pill.title = "Tiempo en etapa actual";
+    pill.textContent = `⏱ ${aging.label}`;
+    topRight.appendChild(pill);
+  }
 
   if (task.priority?.priority_name) {
     const prioEl = document.createElement("span");

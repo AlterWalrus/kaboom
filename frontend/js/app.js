@@ -5,22 +5,28 @@ import { createTaskDrawer } from "./task-drawer.js";
 import { createTaskModal } from "./task-modal.js";
 import { initTheme } from "./theme.js";
 import { showToast } from "./toast.js";
+import { createWipModal } from "./wip-modal.js";
+import { buildStageEntryMap, computeBoardKpis } from "./wip.js";
 
 const state = {
   boards: [],
   priorities: [],
   users: [],
   currentBoard: null,
+  stageEntryMap: new Map(),
   collapsedIds: new Set(),
+  searchQuery: "",
 };
 
 const boardView = document.getElementById("board-view");
 const boardSelect = document.getElementById("board-select");
 const openModalBtn = document.getElementById("open-modal-btn");
+const searchInput = document.getElementById("search-input");
 const kpiWip = document.getElementById("kpi-wip");
 const kpiDone = document.getElementById("kpi-done");
 
 const taskModal = createTaskModal(handleCreateTask);
+const wipModal = createWipModal(handleSaveWip);
 const taskDrawer = createTaskDrawer({
   onSave: handleSaveTask,
   onDelete: handleDeleteTask,
@@ -39,26 +45,13 @@ async function checkApiStatus() {
   }
 }
 
-function updateBoardKpis(board) {
-  const stages = [...(board.stages || [])].sort((a, b) => a.position - b.position);
-  const maxPos = stages.length > 0 ? stages[stages.length - 1].position : -1;
-  const doneStageIds = new Set(stages.filter((s) => s.position === maxPos && stages.length > 1).map((s) => s.id));
-
-  const tasks = board.tasks || [];
-  const doneCount = tasks.filter((t) => doneStageIds.has(t.stage_id)).length;
-  const activeCount = tasks.length - doneCount;
-  const totalLimit = stages
-    .filter((s) => !doneStageIds.has(s.id) && s.wip_limit > 0)
-    .reduce((acc, s) => acc + s.wip_limit, 0);
-
-  kpiWip.textContent = totalLimit > 0 ? `${activeCount}/${totalLimit}` : `${activeCount}`;
-  kpiDone.textContent = String(doneCount);
-}
-
 function drawCurrentBoard() {
   if (!state.currentBoard) return;
-  updateBoardKpis(state.currentBoard);
-  renderBoardView(boardView, state.currentBoard, state.collapsedIds, {
+  const kpis = computeBoardKpis(state.currentBoard);
+  kpiWip.textContent = kpis.wipText;
+  kpiDone.textContent = kpis.doneText;
+
+  renderBoardView(boardView, state.currentBoard, state.collapsedIds, state.searchQuery, state.stageEntryMap, {
     onToggleCollapse: (stageId) => {
       if (state.collapsedIds.has(stageId)) {
         state.collapsedIds.delete(stageId);
@@ -70,7 +63,35 @@ function drawCurrentBoard() {
     onMoveTask: handleMoveTask,
     onOpenCreate: (stageId) => openCreateModal(stageId),
     onSelectTask: openTaskDrawer,
+    onEditWip: (stage) => wipModal.open(stage),
   });
+}
+
+async function refreshCurrentBoard(boardId = state.currentBoard?.id) {
+  if (!boardId) return;
+  const [board, movements] = await Promise.all([
+    api.getBoard(boardId),
+    api.listBoardMovements(boardId),
+  ]);
+  state.currentBoard = board;
+  state.stageEntryMap = buildStageEntryMap(movements, board.tasks);
+  drawCurrentBoard();
+}
+
+async function handleSaveWip(stageId, wipLimit) {
+  try {
+    await api.updateStage(stageId, { wip_limit: wipLimit });
+    await refreshCurrentBoard();
+    showToast("Límite WIP actualizado", wipLimit === 0 ? "Columna sin límite." : `Nuevo límite: ${wipLimit}.`, "success");
+    return true;
+  } catch (err) {
+    if (err.status === 409) {
+      showToast("No se puede bajar el límite (409)", err.message);
+      return false;
+    }
+    handleApiError(err, "Error al actualizar límite WIP");
+    return false;
+  }
 }
 
 function openTaskDrawer(task) {
@@ -99,8 +120,7 @@ async function handleSaveTask(task, form) {
     if ((state.currentBoard?.labels || []).length > 0) {
       await api.replaceTaskLabels(task.id, form.label_ids);
     }
-    state.currentBoard = await api.getBoard(state.currentBoard.id);
-    drawCurrentBoard();
+    await refreshCurrentBoard();
     showToast("Tarjeta actualizada", `#${task.id} guardada.`, "success");
     return true;
   } catch (err) {
@@ -117,8 +137,7 @@ async function handleSaveTask(task, form) {
 async function handleDeleteTask(taskId) {
   try {
     await api.deleteTask(taskId);
-    state.currentBoard = await api.getBoard(state.currentBoard.id);
-    drawCurrentBoard();
+    await refreshCurrentBoard();
     showToast("Tarjeta eliminada", `#${taskId} archivada del tablero.`, "success");
     return true;
   } catch (err) {
@@ -140,8 +159,7 @@ function openCreateModal(defaultStageId) {
 async function handleCreateTask(stageId, payload) {
   try {
     const created = await api.createTask(stageId, payload);
-    state.currentBoard = await api.getBoard(state.currentBoard.id);
-    drawCurrentBoard();
+    await refreshCurrentBoard();
     showToast("Tarjeta creada", `#${created.id} añadida al tablero.`, "success");
     return true;
   } catch (err) {
@@ -159,8 +177,7 @@ async function handleCreateTask(stageId, payload) {
 async function handleMoveTask(taskId, targetStageId) {
   try {
     await api.moveTask(taskId, targetStageId);
-    state.currentBoard = await api.getBoard(state.currentBoard.id);
-    drawCurrentBoard();
+    await refreshCurrentBoard();
   } catch (err) {
     if (err.status === 409) {
       const stage = (state.currentBoard?.stages || []).find((s) => s.id === targetStageId);
@@ -192,9 +209,8 @@ function handleApiError(err, fallbackTitle) {
 
 async function selectBoard(boardId) {
   try {
-    state.currentBoard = await api.getBoard(boardId);
     state.collapsedIds.clear();
-    drawCurrentBoard();
+    await refreshCurrentBoard(boardId);
   } catch (err) {
     handleApiError(err, "Error al cargar tablero");
   }
@@ -260,12 +276,28 @@ openModalBtn.addEventListener("click", () => {
   openCreateModal(firstStage?.id);
 });
 
+searchInput.addEventListener("input", (e) => {
+  state.searchQuery = e.target.value;
+  drawCurrentBoard();
+});
+
 document.addEventListener("keydown", (e) => {
   const tag = document.activeElement?.tagName;
   const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
   if (e.key === "Escape") {
+    if (document.activeElement === searchInput && searchInput.value) {
+      searchInput.value = "";
+      state.searchQuery = "";
+      drawCurrentBoard();
+    } else if (document.activeElement === searchInput) {
+      searchInput.blur();
+    }
     taskModal.close();
     taskDrawer.close();
+    wipModal.close();
+  } else if (!typing && e.key === "/") {
+    e.preventDefault();
+    searchInput.focus();
   } else if (!typing && e.key.toLowerCase() === "n" && state.currentBoard) {
     e.preventDefault();
     const firstStage = [...(state.currentBoard.stages || [])].sort((a, b) => a.position - b.position)[0];
@@ -276,3 +308,9 @@ document.addEventListener("keydown", (e) => {
 initTheme(document.getElementById("theme-toggle"));
 checkApiStatus();
 boot();
+
+setInterval(() => {
+  if (state.currentBoard && !boardView.querySelector(".dragging")) {
+    drawCurrentBoard();
+  }
+}, 60000);

@@ -50,8 +50,8 @@ export async function request(path, options = {}) {
 
   if (!res.ok) {
     if (res.status === 401) setToken("");
-    const errCode = data?.error || data?.code || "request_failed";
-    const errMsg = data?.message || `Error ${res.status}`;
+    const errCode = data?.error?.code || data?.error || data?.code || "request_failed";
+    const errMsg = data?.error?.message || data?.message || `Error ${res.status}`;
     throw new ApiError(res.status, errCode, errMsg, data);
   }
 
@@ -64,6 +64,9 @@ export const api = {
     request("/auth/login", { method: "POST", body: { email, password }, skipAuth: true }),
   listBoards: () => request("/boards"),
   getBoard: (id) => request(`/boards/${id}`),
+  listBoardMovements: (id) => request(`/boards/${id}/movements`),
+  updateStage: (stageId, payload) =>
+    request(`/stages/${stageId}`, { method: "PUT", body: payload }),
   moveTask: (taskId, stageId, position) =>
     request(`/tasks/${taskId}/move`, {
       method: "POST",

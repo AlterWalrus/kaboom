@@ -59,6 +59,7 @@ export function createTaskDrawer({ onSave, onDelete }) {
 
   const footer = document.createElement("div");
   footer.className = "drawer-footer";
+
   const deleteBtn = document.createElement("button");
   deleteBtn.type = "button";
   deleteBtn.className = "btn btn-danger";
@@ -67,7 +68,25 @@ export function createTaskDrawer({ onSave, onDelete }) {
   saveBtn.type = "submit";
   saveBtn.className = "btn btn-primary";
   saveBtn.textContent = "Guardar";
-  footer.append(deleteBtn, saveBtn);
+
+  const confirmBar = document.createElement("div");
+  confirmBar.className = "confirm-bar";
+  confirmBar.hidden = true;
+  const confirmText = document.createElement("span");
+  const confirmActions = document.createElement("div");
+  confirmActions.className = "confirm-actions";
+  const cancelDelBtn = document.createElement("button");
+  cancelDelBtn.type = "button";
+  cancelDelBtn.className = "btn";
+  cancelDelBtn.textContent = "No";
+  const confirmDelBtn = document.createElement("button");
+  confirmDelBtn.type = "button";
+  confirmDelBtn.className = "btn btn-danger-solid";
+  confirmDelBtn.textContent = "Sí, eliminar";
+  confirmActions.append(cancelDelBtn, confirmDelBtn);
+  confirmBar.append(confirmText, confirmActions);
+
+  footer.append(deleteBtn, saveBtn, confirmBar);
 
   form.append(
     header,
@@ -87,8 +106,18 @@ export function createTaskDrawer({ onSave, onDelete }) {
   let currentTask = null;
   const selectedLabelIds = new Set();
 
+  function setConfirmMode(active) {
+    deleteBtn.hidden = active;
+    saveBtn.hidden = active;
+    confirmBar.hidden = !active;
+    if (active && currentTask) {
+      confirmText.textContent = `¿Eliminar #${currentTask.id}?`;
+    }
+  }
+
   function close() {
     backdrop.classList.remove("open");
+    setConfirmMode(false);
     currentTask = null;
   }
 
@@ -97,11 +126,14 @@ export function createTaskDrawer({ onSave, onDelete }) {
     if (e.target === backdrop) close();
   });
 
-  deleteBtn.addEventListener("click", async () => {
+  deleteBtn.addEventListener("click", () => setConfirmMode(true));
+  cancelDelBtn.addEventListener("click", () => setConfirmMode(false));
+
+  confirmDelBtn.addEventListener("click", async () => {
     if (!currentTask) return;
-    deleteBtn.disabled = true;
+    confirmDelBtn.disabled = true;
     const ok = await onDelete(currentTask.id);
-    deleteBtn.disabled = false;
+    confirmDelBtn.disabled = false;
     if (ok) close();
   });
 
@@ -155,6 +187,7 @@ export function createTaskDrawer({ onSave, onDelete }) {
 
   function open({ task, stages, priorities, users, labels, movementsPromise }) {
     currentTask = task;
+    setConfirmMode(false);
     idBadge.textContent = `#${task.id}`;
     titleInput.value = task.title;
     descInput.value = task.description || "";

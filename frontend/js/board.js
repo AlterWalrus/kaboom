@@ -28,7 +28,15 @@ function buildCollapsedRail(stage, wip) {
   return rail;
 }
 
-function buildColumnHeader(stage, count, wip, onCollapse, onQuickAdd) {
+function matchesSearch(task, query) {
+  if (!query) return true;
+  if (`#${task.id}`.includes(query) || String(task.id).includes(query)) return true;
+  if (task.title.toLowerCase().includes(query)) return true;
+  if (task.assignee?.user_name?.toLowerCase().includes(query)) return true;
+  return (task.labels || []).some((l) => l.name.toLowerCase().includes(query));
+}
+
+function buildColumnHeader(stage, count, wip, onCollapse, onQuickAdd, onEditWip) {
   const header = document.createElement("div");
   header.className = "column-header";
 
@@ -51,8 +59,13 @@ function buildColumnHeader(stage, count, wip, onCollapse, onQuickAdd) {
   actions.className = "column-header-actions";
 
   const badge = document.createElement("span");
-  badge.className = `wip-badge ${wip.cls}`;
+  badge.className = `wip-badge ${wip.cls} editable`;
+  badge.title = "Clic para ajustar límite WIP";
   badge.textContent = wip.text;
+  badge.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (onEditWip) onEditWip(stage);
+  });
   actions.appendChild(badge);
 
   const addBtn = document.createElement("button");
@@ -92,9 +105,10 @@ function clearDragHighlights(container) {
   });
 }
 
-export function renderBoardView(container, board, collapsedIds, callbacks) {
-  const { onToggleCollapse, onMoveTask, onOpenCreate, onSelectTask } = callbacks;
+export function renderBoardView(container, board, collapsedIds, searchQuery, stageEntryMap, callbacks) {
+  const { onToggleCollapse, onMoveTask, onOpenCreate, onSelectTask, onEditWip } = callbacks;
   container.replaceChildren();
+  const query = (searchQuery || "").trim().toLowerCase();
 
   const stages = [...(board.stages || [])].sort((a, b) => a.position - b.position);
   if (stages.length === 0) {
@@ -115,9 +129,11 @@ export function renderBoardView(container, board, collapsedIds, callbacks) {
 
   stages.forEach((stage, idx) => {
     const stageTasks = (tasksByStage.get(stage.id) || []).sort((a, b) => a.position - b.position);
+    const visibleTasks = stageTasks.filter((t) => matchesSearch(t, query));
     const wip = getWipState(stageTasks.length, stage.wip_limit);
     const isCollapsed = collapsedIds.has(stage.id);
     const isDone = stage.position === maxPos && stages.length > 1;
+    const isActiveStage = stage.position > 0 && !isDone;
     const nextStage = stages[idx + 1] || null;
 
     const col = document.createElement("section");
@@ -130,16 +146,19 @@ export function renderBoardView(container, board, collapsedIds, callbacks) {
       stageTasks.length,
       wip,
       () => onToggleCollapse(stage.id),
-      () => onOpenCreate(stage.id)
+      () => onOpenCreate(stage.id),
+      onEditWip
     );
 
     const body = document.createElement("div");
     body.className = "column-body";
 
-    stageTasks.forEach((task) => {
+    visibleTasks.forEach((task) => {
       body.appendChild(
         createCardElement(task, {
           isDone,
+          isActiveStage,
+          enteredAt: stageEntryMap?.get(task.id),
           nextStage,
           onMove: onMoveTask,
           onSelect: onSelectTask,

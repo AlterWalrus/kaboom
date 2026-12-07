@@ -1,11 +1,23 @@
-import { api } from "./api.js";
+import { api, getToken } from "./api.js";
+import { renderAuthStub } from "./auth-stub.js";
+import { renderBoardView } from "./board.js";
 import { initTheme } from "./theme.js";
+import { showToast } from "./toast.js";
+
+const state = {
+  boards: [],
+  currentBoard: null,
+  collapsedIds: new Set(),
+};
+
+const boardView = document.getElementById("board-view");
+const boardSelect = document.getElementById("board-select");
+const kpiWip = document.getElementById("kpi-wip");
+const kpiDone = document.getElementById("kpi-done");
 
 async function checkApiStatus() {
   const led = document.getElementById("api-led");
   const label = document.getElementById("api-status");
-  if (!led || !label) return;
-
   try {
     await api.health();
     led.className = "led ok";
@@ -16,5 +28,99 @@ async function checkApiStatus() {
   }
 }
 
+function updateBoardKpis(board) {
+  const stages = [...(board.stages || [])].sort((a, b) => a.position - b.position);
+  const maxPos = stages.length > 0 ? stages[stages.length - 1].position : -1;
+  const doneStageIds = new Set(stages.filter((s) => s.position === maxPos && stages.length > 1).map((s) => s.id));
+
+  const tasks = board.tasks || [];
+  const doneCount = tasks.filter((t) => doneStageIds.has(t.stage_id)).length;
+  const activeCount = tasks.length - doneCount;
+  const totalLimit = stages
+    .filter((s) => !doneStageIds.has(s.id) && s.wip_limit > 0)
+    .reduce((acc, s) => acc + s.wip_limit, 0);
+
+  kpiWip.textContent = totalLimit > 0 ? `${activeCount}/${totalLimit}` : `${activeCount}`;
+  kpiDone.textContent = String(doneCount);
+}
+
+function drawCurrentBoard() {
+  if (!state.currentBoard) return;
+  updateBoardKpis(state.currentBoard);
+  renderBoardView(boardView, state.currentBoard, state.collapsedIds, (stageId) => {
+    if (state.collapsedIds.has(stageId)) {
+      state.collapsedIds.delete(stageId);
+    } else {
+      state.collapsedIds.add(stageId);
+    }
+    drawCurrentBoard();
+  });
+}
+
+function handleApiError(err, fallbackTitle) {
+  if (err.status === 401) {
+    boot();
+    return;
+  }
+  showToast(fallbackTitle, err.message);
+}
+
+async function selectBoard(boardId) {
+  try {
+    state.currentBoard = await api.getBoard(boardId);
+    state.collapsedIds.clear();
+    drawCurrentBoard();
+  } catch (err) {
+    handleApiError(err, "Error al cargar tablero");
+  }
+}
+
+async function loadWorkspace() {
+  try {
+    state.boards = await api.listBoards();
+    boardSelect.replaceChildren();
+
+    if (state.boards.length === 0) {
+      boardSelect.hidden = true;
+      boardView.replaceChildren();
+      const empty = document.createElement("section");
+      empty.className = "empty-state";
+      const h2 = document.createElement("h2");
+      h2.textContent = "Sin tableros";
+      const p = document.createElement("p");
+      p.textContent = "No hay tableros disponibles todavía.";
+      empty.append(h2, p);
+      boardView.appendChild(empty);
+      return;
+    }
+
+    state.boards.forEach((b) => {
+      const opt = document.createElement("option");
+      opt.value = String(b.id);
+      opt.textContent = b.board_name;
+      boardSelect.appendChild(opt);
+    });
+
+    boardSelect.hidden = false;
+    await selectBoard(state.boards[0].id);
+  } catch (err) {
+    handleApiError(err, "Error de API");
+  }
+}
+
+function boot() {
+  if (!getToken()) {
+    boardSelect.hidden = true;
+    kpiWip.textContent = "--";
+    kpiDone.textContent = "--";
+    renderAuthStub(boardView, loadWorkspace);
+    return;
+  }
+  loadWorkspace();
+}
+
+boardSelect.addEventListener("change", (e) => selectBoard(Number(e.target.value)));
+
 initTheme(document.getElementById("theme-toggle"));
 checkApiStatus();
+boot();

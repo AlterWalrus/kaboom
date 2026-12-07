@@ -56,14 +56,15 @@ body {
 }
 
 .brand-badge {
-  width: 26px;
-  height: 26px;
+  width: auto;
+  padding: 4px 10px;
+  white-space: nowrap;
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--brand-kaboom) 16%, transparent);
   border: 1px solid color-mix(in srgb, var(--brand-kaboom) 48%, transparent);
-  display: grid;
-  place-items: center;
-  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .kpi-pill {

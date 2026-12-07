@@ -5,22 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Kaboom — Tablero Kanban</title>
   <link rel="stylesheet" href="./styles/tokens.css" />
-  <link rel="stylesheet" href="./styles/base.css" />
+  <link rel="stylesheet" href="./styles/base.css?v=2" />
+  <link rel="stylesheet" href="./styles/kanban.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand-group">
       <div class="brand">
-        <span class="brand-badge">💣</span>
-        <span>Kaboom</span>
+        <span class="brand-badge">Kaboom</span>
       </div>
+      <select id="board-select" class="board-select" aria-label="Selector de tablero" hidden></select>
     </div>
 
     <div class="kpi-strip">
       <div class="kpi-pill">
         <span class="led" id="api-led"></span>
-        API: <strong id="api-status">CONECTANDO...</strong>
+        API <strong id="api-status">...</strong>
       </div>
+      <div class="kpi-pill">WIP <strong id="kpi-wip">--</strong></div>
+      <div class="kpi-pill">HECHO <strong id="kpi-done">--</strong></div>
     </div>
 
     <div class="actions-group">

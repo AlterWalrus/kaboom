@@ -11,9 +11,10 @@ function safeHexColor(color) {
   return typeof color === "string" && HEX_COLOR_RE.test(color) ? color : null;
 }
 
-export function createCardElement(task, isDone) {
+export function createCardElement(task, { isDone, nextStage, onMove, onDragStart, onDragEnd }) {
   const card = document.createElement("article");
   card.className = isDone ? "card is-done" : "card";
+  card.draggable = true;
   card.dataset.taskId = String(task.id);
 
   const prioColor = safeHexColor(task.priority?.color) || PRIO_COLORS[task.priority?.level] || "var(--prio-low)";
@@ -26,13 +27,30 @@ export function createCardElement(task, isDone) {
   idEl.className = "card-id";
   idEl.textContent = `#${task.id}`;
 
-  const metaTop = document.createElement("span");
-  metaTop.className = "card-meta";
+  const topRight = document.createElement("div");
+  topRight.className = "card-top-right";
+
   if (task.priority?.priority_name) {
-    metaTop.textContent = task.priority.priority_name.toUpperCase();
+    const prioEl = document.createElement("span");
+    prioEl.className = "card-meta";
+    prioEl.textContent = task.priority.priority_name.toUpperCase();
+    topRight.appendChild(prioEl);
   }
 
-  top.append(idEl, metaTop);
+  if (nextStage && onMove) {
+    const moveBtn = document.createElement("button");
+    moveBtn.type = "button";
+    moveBtn.className = "quick-move";
+    moveBtn.title = `Mover a ${nextStage.stage_name}`;
+    moveBtn.textContent = "→";
+    moveBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      onMove(task.id, nextStage.id);
+    });
+    topRight.appendChild(moveBtn);
+  }
+
+  top.append(idEl, topRight);
 
   const title = document.createElement("div");
   title.className = "card-title";
@@ -62,6 +80,20 @@ export function createCardElement(task, isDone) {
 
   footer.append(tagsWrap, assignee);
   card.append(top, title, footer);
+
+  card.addEventListener("dragstart", (e) => {
+    card.classList.add("dragging");
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", String(task.id));
+    }
+    if (onDragStart) onDragStart(task);
+  });
+
+  card.addEventListener("dragend", () => {
+    card.classList.remove("dragging");
+    if (onDragEnd) onDragEnd();
+  });
 
   return card;
 }

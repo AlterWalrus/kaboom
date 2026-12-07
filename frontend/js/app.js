@@ -47,14 +47,43 @@ function updateBoardKpis(board) {
 function drawCurrentBoard() {
   if (!state.currentBoard) return;
   updateBoardKpis(state.currentBoard);
-  renderBoardView(boardView, state.currentBoard, state.collapsedIds, (stageId) => {
-    if (state.collapsedIds.has(stageId)) {
-      state.collapsedIds.delete(stageId);
-    } else {
-      state.collapsedIds.add(stageId);
-    }
-    drawCurrentBoard();
+  renderBoardView(boardView, state.currentBoard, state.collapsedIds, {
+    onToggleCollapse: (stageId) => {
+      if (state.collapsedIds.has(stageId)) {
+        state.collapsedIds.delete(stageId);
+      } else {
+        state.collapsedIds.add(stageId);
+      }
+      drawCurrentBoard();
+    },
+    onMoveTask: handleMoveTask,
   });
+}
+
+async function handleMoveTask(taskId, targetStageId) {
+  try {
+    await api.moveTask(taskId, targetStageId);
+    state.currentBoard = await api.getBoard(state.currentBoard.id);
+    drawCurrentBoard();
+  } catch (err) {
+    if (err.status === 409) {
+      const stage = (state.currentBoard?.stages || []).find((s) => s.id === targetStageId);
+      const stageName = stage ? stage.stage_name : "destino";
+      const limitInfo = stage && stage.wip_limit > 0 ? ` (${stage.wip_limit}/${stage.wip_limit})` : "";
+      showToast(
+        "Límite WIP alcanzado (409)",
+        `La columna "${stageName}" ya está al máximo${limitInfo}. Completa o mueve una tarjeta antes.`
+      );
+      const cardEl = boardView.querySelector(`[data-task-id="${taskId}"]`);
+      if (cardEl) {
+        cardEl.classList.remove("shake");
+        void cardEl.offsetWidth;
+        cardEl.classList.add("shake");
+      }
+      return;
+    }
+    handleApiError(err, "Error al mover tarjeta");
+  }
 }
 
 function handleApiError(err, fallbackTitle) {

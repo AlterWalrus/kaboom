@@ -28,7 +28,7 @@ function buildCollapsedRail(stage, wip) {
   return rail;
 }
 
-function buildColumnHeader(stage, count, wip, collapsible, onCollapse) {
+function buildColumnHeader(stage, count, wip, onCollapse) {
   const header = document.createElement("div");
   header.className = "column-header";
 
@@ -55,18 +55,16 @@ function buildColumnHeader(stage, count, wip, collapsible, onCollapse) {
   badge.textContent = wip.text;
   actions.appendChild(badge);
 
-  if (collapsible) {
-    const btn = document.createElement("button");
-    btn.className = "icon-btn";
-    btn.type = "button";
-    btn.title = `Colapsar ${stage.stage_name}`;
-    btn.textContent = "‹";
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      onCollapse();
-    });
-    actions.appendChild(btn);
-  }
+  const btn = document.createElement("button");
+  btn.className = "icon-btn";
+  btn.type = "button";
+  btn.title = `Colapsar ${stage.stage_name}`;
+  btn.textContent = "‹";
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onCollapse();
+  });
+  actions.appendChild(btn);
 
   row.append(left, actions);
   header.appendChild(row);
@@ -77,7 +75,14 @@ function buildColumnHeader(stage, count, wip, collapsible, onCollapse) {
   return header;
 }
 
-export function renderBoardView(container, board, collapsedIds, onToggleCollapse) {
+function clearDragHighlights(container) {
+  container.querySelectorAll(".column").forEach((col) => {
+    col.classList.remove("drag-ok", "drag-blocked");
+  });
+}
+
+export function renderBoardView(container, board, collapsedIds, callbacks) {
+  const { onToggleCollapse, onMoveTask } = callbacks;
   container.replaceChildren();
 
   const stages = [...(board.stages || [])].sort((a, b) => a.position - b.position);
@@ -93,32 +98,66 @@ export function renderBoardView(container, board, collapsedIds, onToggleCollapse
     return;
   }
 
+  let draggedTask = null;
   const maxPos = stages[stages.length - 1].position;
   const tasksByStage = groupTasksByStage(board.tasks);
 
-  stages.forEach((stage) => {
+  stages.forEach((stage, idx) => {
     const stageTasks = (tasksByStage.get(stage.id) || []).sort((a, b) => a.position - b.position);
     const wip = getWipState(stageTasks.length, stage.wip_limit);
-    const collapsible = true;
     const isCollapsed = collapsedIds.has(stage.id);
     const isDone = stage.position === maxPos && stages.length > 1;
+    const nextStage = stages[idx + 1] || null;
 
     const col = document.createElement("section");
     col.className = isCollapsed ? "column collapsed" : "column";
     col.dataset.stageId = String(stage.id);
 
     const rail = buildCollapsedRail(stage, wip);
-    const header = buildColumnHeader(stage, stageTasks.length, wip, collapsible, () => {
-      onToggleCollapse(stage.id);
-    });
+    const header = buildColumnHeader(stage, stageTasks.length, wip, () => onToggleCollapse(stage.id));
 
     const body = document.createElement("div");
     body.className = "column-body";
-    stageTasks.forEach((task) => body.appendChild(createCardElement(task, isDone)));
+
+    stageTasks.forEach((task) => {
+      body.appendChild(
+        createCardElement(task, {
+          isDone,
+          nextStage,
+          onMove: onMoveTask,
+          onDragStart: (t) => { draggedTask = t; },
+          onDragEnd: () => {
+            draggedTask = null;
+            clearDragHighlights(container);
+          },
+        })
+      );
+    });
 
     if (isCollapsed) {
       col.addEventListener("click", () => onToggleCollapse(stage.id));
     }
+
+    col.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      if (!draggedTask || draggedTask.stage_id === stage.id) return;
+      const isFull = stage.wip_limit > 0 && stageTasks.length >= stage.wip_limit;
+      col.classList.toggle("drag-blocked", isFull);
+      col.classList.toggle("drag-ok", !isFull);
+    });
+
+    col.addEventListener("dragleave", () => {
+      col.classList.remove("drag-ok", "drag-blocked");
+    });
+
+    col.addEventListener("drop", (e) => {
+      e.preventDefault();
+      clearDragHighlights(container);
+      const taskId = draggedTask?.id || Number(e.dataTransfer?.getData("text/plain"));
+      if (!taskId) return;
+      if (draggedTask && draggedTask.stage_id === stage.id) return;
+      onMoveTask(taskId, stage.id);
+    });
 
     col.append(rail, header, body);
     container.appendChild(col);

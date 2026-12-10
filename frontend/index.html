@@ -7,6 +7,9 @@
   <link rel="stylesheet" href="./styles/tokens.css" />
   <link rel="stylesheet" href="./styles/base.css?v=3" />
   <link rel="stylesheet" href="./styles/kanban.css?v=2" />
+  <link rel="stylesheet" href="./styles/metrics.css" />
+  <link rel="stylesheet" href="./styles/activity.css" />
+  <link rel="stylesheet" href="./styles/filters.css" />
   <link rel="stylesheet" href="./styles/interactions.css" />
   <link rel="stylesheet" href="./styles/modal.css" />
   <link rel="stylesheet" href="./styles/drawer.css?v=2" />
@@ -30,10 +33,13 @@
     </div>
 
     <div class="actions-group">
+
       <div class="search-box">
         <input type="text" id="search-input" placeholder="Filtrar..." aria-label="Buscar tarjetas" />
         <span class="kbd">/</span>
       </div>
+      <button class="btn" id="open-metrics-btn" title="Ver métricas del tablero">📈 Métricas</button>
+      <button class="btn" id="open-activity-btn" title="Ver historial de actividad y movimientos">⏳ Actividad</button>
       <button class="btn" id="theme-toggle" title="Cambiar entre modo oscuro y piedra mate">🌓 Tema</button>
       <button class="btn btn-primary" id="open-modal-btn" title="Nueva tarjeta (N)" hidden>+ Nueva</button>
     </div>
@@ -47,6 +53,8 @@
   </main>
 
   <div class="toast-container" id="toast-container"></div>
-  <script type="module" src="./js/app.js?v=6"></script>
+  <script type="module" src="./js/app.js?v=7"></script>
+  <script type="module" src="./js/metrics.js"></script>
+  <script type="module" src="./js/activity.js"></script>
 </body>
 </html>

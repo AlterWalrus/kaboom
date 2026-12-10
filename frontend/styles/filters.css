@@ -1,0 +1,78 @@
+/* frontend/styles/filters.css */
+
+.filters-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 1.25rem;
+  background: var(--surface, #1e1e24);
+  border-bottom: 1px solid var(--border, #32323e);
+}
+
+.filters-bar[hidden] {
+  display: none;
+}
+
+.filter-group {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.filter-label {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-muted, #a0a0b0);
+  white-space: nowrap;
+}
+
+.filter-select {
+  background: var(--surface-alt, #16161c);
+  color: var(--text, #f4f4f6);
+  border: 1px solid var(--border, #32323e);
+  border-radius: 8px;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.84rem;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.filter-select:hover,
+.filter-select:focus {
+  border-color: var(--accent, #6366f1);
+}
+
+.filter-select.is-active {
+  border-color: var(--accent, #6366f1);
+  box-shadow: 0 0 0 1px var(--accent, #6366f1);
+}
+
+.filters-meta {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.filters-count {
+  font-size: 0.8rem;
+  color: var(--text-muted, #a0a0b0);
+}
+
+.filters-clear-btn {
+  background: transparent;
+  color: var(--text, #f4f4f6);
+  border: 1px solid var(--border, #32323e);
+  border-radius: 8px;
+  padding: 0.32rem 0.7rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.filters-clear-btn:hover {
+  background: var(--surface-hover, #2a2a36);
+  border-color: var(--accent, #6366f1);
+}

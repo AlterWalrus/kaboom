@@ -1,6 +1,7 @@
 import { api, getToken } from "./api.js";
 import { renderAuthStub } from "./auth-stub.js";
 import { renderBoardView } from "./board.js";
+import { createFiltersBar } from "./filters.js";
 import { createTaskDrawer } from "./task-drawer.js";
 import { createTaskModal } from "./task-modal.js";
 import { initTheme } from "./theme.js";
@@ -31,6 +32,9 @@ const taskDrawer = createTaskDrawer({
   onSave: handleSaveTask,
   onDelete: handleDeleteTask,
 });
+const filtersBar = createFiltersBar({
+  onChange: drawCurrentBoard,
+});
 
 async function checkApiStatus() {
   const led = document.getElementById("api-led");
@@ -51,7 +55,9 @@ function drawCurrentBoard() {
   kpiWip.textContent = kpis.wipText;
   kpiDone.textContent = kpis.doneText;
 
-  renderBoardView(boardView, state.currentBoard, state.collapsedIds, state.searchQuery, state.stageEntryMap, {
+  const visibleBoard = filtersBar.filterBoard(state.currentBoard);
+
+  renderBoardView(boardView, visibleBoard, state.collapsedIds, state.searchQuery, state.stageEntryMap, {
     onToggleCollapse: (stageId) => {
       if (state.collapsedIds.has(stageId)) {
         state.collapsedIds.delete(stageId);
@@ -75,6 +81,12 @@ async function refreshCurrentBoard(boardId = state.currentBoard?.id) {
   ]);
   state.currentBoard = board;
   state.stageEntryMap = buildStageEntryMap(movements, board.tasks);
+  filtersBar.setOptions({
+    priorities: state.priorities,
+    users: state.users,
+    labels: board.labels || [],
+  });
+  filtersBar.setVisible(true);
   drawCurrentBoard();
 }
 
@@ -210,6 +222,7 @@ function handleApiError(err, fallbackTitle) {
 async function selectBoard(boardId) {
   try {
     state.collapsedIds.clear();
+    filtersBar.reset();
     await refreshCurrentBoard(boardId);
   } catch (err) {
     handleApiError(err, "Error al cargar tablero");
@@ -231,6 +244,7 @@ async function loadWorkspace() {
     if (state.boards.length === 0) {
       boardSelect.hidden = true;
       openModalBtn.hidden = true;
+      filtersBar.setVisible(false);
       boardView.replaceChildren();
       const empty = document.createElement("section");
       empty.className = "empty-state";
@@ -262,6 +276,7 @@ function boot() {
   if (!getToken()) {
     boardSelect.hidden = true;
     openModalBtn.hidden = true;
+    filtersBar.setVisible(false);
     kpiWip.textContent = "--";
     kpiDone.textContent = "--";
     renderAuthStub(boardView, loadWorkspace);

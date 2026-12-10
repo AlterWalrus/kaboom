@@ -64,7 +64,9 @@ export const api = {
     request("/auth/login", { method: "POST", body: { email, password }, skipAuth: true }),
   listBoards: () => request("/boards"),
   getBoard: (id) => request(`/boards/${id}`),
+  getBoardMetrics: (id) => request(`/boards/${id}/metrics`),
   listBoardMovements: (id) => request(`/boards/${id}/movements`),
+  listBoardActivity: (id) => request(`/boards/${id}/activity`),
   updateStage: (stageId, payload) =>
     request(`/stages/${stageId}`, { method: "PUT", body: payload }),
   moveTask: (taskId, stageId, position) =>

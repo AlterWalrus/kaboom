@@ -62,6 +62,13 @@ export const api = {
   health: () => request("/health/db", { skipAuth: true }),
   login: (email, password) =>
     request("/auth/login", { method: "POST", body: { email, password }, skipAuth: true }),
+  register: (userName, email, password) =>
+    request("/auth/register", {
+      method: "POST",
+      body: { user_name: userName, email, password },
+      skipAuth: true,
+    }),
+  me: () => request("/auth/me"),
   listBoards: () => request("/boards"),
   getBoard: (id) => request(`/boards/${id}`),
   getBoardMetrics: (id) => request(`/boards/${id}/metrics`),

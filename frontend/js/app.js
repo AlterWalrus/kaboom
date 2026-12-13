@@ -1,5 +1,5 @@
-import { api, getToken } from "./api.js";
-import { renderAuthStub } from "./auth-stub.js";
+import { api, getToken, setToken } from "./api.js";
+import { renderAuth } from "./auth.js";
 import { renderBoardView } from "./board.js";
 import { createFiltersBar } from "./filters.js";
 import { createTaskDrawer } from "./task-drawer.js";
@@ -17,14 +17,18 @@ const state = {
   stageEntryMap: new Map(),
   collapsedIds: new Set(),
   searchQuery: "",
+  user: null,
 };
 
+const topbar = document.getElementById("topbar");
 const boardView = document.getElementById("board-view");
 const boardSelect = document.getElementById("board-select");
 const openModalBtn = document.getElementById("open-modal-btn");
 const searchInput = document.getElementById("search-input");
 const kpiWip = document.getElementById("kpi-wip");
 const kpiDone = document.getElementById("kpi-done");
+const userBadge = document.getElementById("user-badge");
+const logoutBtn = document.getElementById("logout-btn");
 
 const taskModal = createTaskModal(handleCreateTask);
 const wipModal = createWipModal(handleSaveWip);
@@ -213,7 +217,7 @@ async function handleMoveTask(taskId, targetStageId) {
 
 function handleApiError(err, fallbackTitle) {
   if (err.status === 401) {
-    boot();
+    boot("Tu sesión ha expirado. Vuelve a iniciar sesión.");
     return;
   }
   showToast(fallbackTitle, err.message);
@@ -272,20 +276,52 @@ async function loadWorkspace() {
   }
 }
 
-function boot() {
-  if (!getToken()) {
-    boardSelect.hidden = true;
-    openModalBtn.hidden = true;
-    filtersBar.setVisible(false);
-    kpiWip.textContent = "--";
-    kpiDone.textContent = "--";
-    renderAuthStub(boardView, loadWorkspace);
-    return;
+function showAuthView(notice) {
+  boardSelect.hidden = true;
+  openModalBtn.hidden = true;
+  userBadge.hidden = true;
+  logoutBtn.hidden = true;
+  filtersBar.setVisible(false);
+  kpiWip.textContent = "--";
+  kpiDone.textContent = "--";
+  topbar.hidden = true;
+  renderAuth(boardView, enterWorkspace, notice);
+}
+
+function enterWorkspace(user) {
+  state.user = user;
+  if (user) {
+    userBadge.textContent = user.user_name;
+    userBadge.hidden = false;
+    logoutBtn.hidden = false;
   }
+  topbar.hidden = false;
   loadWorkspace();
 }
 
+function logout() {
+  setToken("");
+  state.user = null;
+  state.currentBoard = null;
+  state.boards = [];
+  boardSelect.replaceChildren();
+  showAuthView(null);
+}
+
+async function boot(notice) {
+  if (!getToken()) {
+    showAuthView(notice);
+    return;
+  }
+  try {
+    enterWorkspace(await api.me());
+  } catch {
+    showAuthView("Tu sesión ha expirado. Vuelve a iniciar sesión.");
+  }
+}
+
 boardSelect.addEventListener("change", (e) => selectBoard(Number(e.target.value)));
+logoutBtn.addEventListener("click", logout);
 openModalBtn.addEventListener("click", () => {
   const firstStage = [...(state.currentBoard?.stages || [])].sort((a, b) => a.position - b.position)[0];
   openCreateModal(firstStage?.id);

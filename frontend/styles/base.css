@@ -8,6 +8,14 @@
   display: none !important;
 }
 
+/* Material Symbols (Google Material Icons) sizing & alignment. The CDN sets a
+   24px default; the UI is compact, so reset it and let contexts override. */
+.material-symbols-outlined {
+  font-size: 16px;
+  line-height: 1;
+  vertical-align: -0.18em;
+}
+
 :focus-visible {
   outline: 2px solid var(--brand-kaboom);
   outline-offset: 2px;

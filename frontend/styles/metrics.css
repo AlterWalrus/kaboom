@@ -1,7 +1,9 @@
+/* Metrics modal — consumes design tokens (docs/frontend-design.md §2). */
+
 .metrics-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.65);
+  background: rgba(0, 0, 0, 0.58);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
@@ -11,17 +13,17 @@
 }
 
 .metrics-modal {
-  background: var(--surface, #1e1e24);
-  color: var(--text, #f4f4f5);
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  border-radius: 12px;
+  background: var(--bg-surface);
+  color: var(--text-high);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
   width: 100%;
   max-width: 780px;
   max-height: 88vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-drag), var(--card-highlight);
 }
 
 .metrics-header {
@@ -29,7 +31,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 1rem 1.25rem;
-  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .metrics-header h2 {
@@ -40,16 +42,17 @@
 .metrics-close {
   background: transparent;
   border: none;
-  color: inherit;
+  color: var(--text-muted);
   font-size: 1.4rem;
   cursor: pointer;
   line-height: 1;
   padding: 0.25rem 0.5rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .metrics-close:hover {
-  background: rgba(128, 128, 128, 0.2);
+  background: var(--bg-card-hover);
+  color: var(--text-high);
 }
 
 .metrics-body {
@@ -67,31 +70,37 @@
 }
 
 .metrics-kpi-card {
-  background: var(--surface-2, rgba(255, 255, 255, 0.04));
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
-  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   padding: 0.9rem;
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
+  box-shadow: var(--shadow-card), var(--card-highlight);
 }
 
 .metrics-kpi-label {
   font-size: 0.78rem;
-  opacity: 0.75;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.07em;
 }
 
 .metrics-kpi-value {
   font-size: 1.5rem;
   font-weight: 700;
+  color: var(--text-high);
 }
 
 .metrics-section h3 {
   margin: 0 0 0.75rem 0;
   font-size: 0.95rem;
-  opacity: 0.9;
+  color: var(--text-mid);
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
 }
 
 .metrics-stage-list {
@@ -101,9 +110,9 @@
 }
 
 .metrics-stage-row {
-  background: var(--surface-2, rgba(255, 255, 255, 0.03));
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
-  border-radius: 8px;
+  background: var(--bg-column);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
   padding: 0.75rem 0.9rem;
 }
 
@@ -130,47 +139,47 @@
   font-size: 0.72rem;
   font-weight: 600;
   padding: 0.15rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   text-transform: uppercase;
 }
 
 .metrics-badge--ok {
-  background: rgba(34, 197, 94, 0.18);
-  color: #4ade80;
+  background: color-mix(in srgb, var(--wip-ok) 18%, transparent);
+  color: var(--wip-ok);
 }
 
 .metrics-badge--warn {
-  background: rgba(234, 179, 8, 0.2);
-  color: #facc15;
+  background: color-mix(in srgb, var(--wip-warn) 20%, transparent);
+  color: var(--wip-warn);
 }
 
 .metrics-badge--danger {
-  background: rgba(239, 68, 68, 0.2);
-  color: #f87171;
+  background: color-mix(in srgb, var(--wip-full) 20%, transparent);
+  color: var(--wip-full);
 }
 
 .metrics-badge--neutral {
-  background: rgba(148, 163, 184, 0.2);
-  color: #cbd5e1;
+  background: color-mix(in srgb, var(--text-muted) 20%, transparent);
+  color: var(--text-mid);
 }
 
 .metrics-bar-track {
   height: 8px;
-  background: rgba(128, 128, 128, 0.2);
-  border-radius: 999px;
+  background: var(--bg-column);
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
 .metrics-bar-fill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   transition: width 0.25s ease;
 }
 
-.metrics-bar-fill--ok { background: #22c55e; }
-.metrics-bar-fill--warn { background: #eab308; }
-.metrics-bar-fill--danger { background: #ef4444; }
-.metrics-bar-fill--neutral { background: #64748b; }
+.metrics-bar-fill--ok { background: var(--wip-ok); }
+.metrics-bar-fill--warn { background: var(--wip-warn); }
+.metrics-bar-fill--danger { background: var(--wip-full); }
+.metrics-bar-fill--neutral { background: var(--text-muted); }
 
 .metrics-table {
   width: 100%;
@@ -182,16 +191,16 @@
 .metrics-table td {
   text-align: left;
   padding: 0.55rem 0.75rem;
-  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .metrics-table th {
-  opacity: 0.75;
+  color: var(--text-muted);
   font-weight: 600;
 }
 
 .metrics-empty {
-  opacity: 0.7;
+  color: var(--text-muted);
   font-size: 0.9rem;
   margin: 0;
 }

@@ -138,7 +138,7 @@ export async function openMetricsModal(boardId, boardName = "") {
   backdrop.innerHTML = `
     <div class="metrics-modal" role="dialog" aria-modal="true" aria-labelledby="metrics-title">
       <div class="metrics-header">
-        <h2 id="metrics-title">📈 Métricas ${boardName ? `— ${boardName}` : ""}</h2>
+        <h2 id="metrics-title"><span class="material-symbols-outlined" aria-hidden="true">monitoring</span> Métricas ${boardName ? `— ${boardName}` : ""}</h2>
         <button class="metrics-close" id="metrics-close-btn" aria-label="Cerrar">&times;</button>
       </div>
       <div class="metrics-body" id="metrics-body">

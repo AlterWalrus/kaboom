@@ -1,4 +1,5 @@
 import { api, setToken } from "./api.js";
+import { icon } from "./icons.js";
 import { showToast } from "./toast.js";
 
 // Full Login / Register view. Follows docs/frontend-design.md §4.1.
@@ -17,7 +18,7 @@ export function renderAuth(container, onAuthenticated, notice = null) {
   header.className = "auth-header";
   const brand = document.createElement("h1");
   brand.className = "auth-brand";
-  brand.textContent = "💣 KABOOM";
+  brand.append(icon("bolt"), " KABOOM");
   const sub = document.createElement("p");
   sub.className = "auth-sub";
   sub.textContent = "Control de flujo kanban";

@@ -1,9 +1,9 @@
-/* frontend/styles/activity.css */
+/* Activity & movements modal — consumes design tokens (docs/frontend-design.md §2). */
 
 .activity-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.65);
+  background: rgba(0, 0, 0, 0.58);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
@@ -21,16 +21,16 @@
 }
 
 .activity-modal {
-  background: var(--surface, #1e1e24);
-  color: var(--text, #f4f4f6);
-  border: 1px solid var(--border, #32323e);
-  border-radius: 12px;
+  background: var(--bg-surface);
+  color: var(--text-high);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
   width: 100%;
   max-width: 760px;
   max-height: 85vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-drag), var(--card-highlight);
   overflow: hidden;
 }
 
@@ -39,7 +39,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 1rem 1.25rem;
-  border-bottom: 1px solid var(--border, #32323e);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .activity-modal-title {
@@ -53,9 +53,9 @@
 
 .activity-close-btn {
   background: transparent;
-  border: 1px solid var(--border, #32323e);
-  color: var(--text-muted, #a0a0b0);
-  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  border-radius: var(--radius-sm);
   width: 32px;
   height: 32px;
   cursor: pointer;
@@ -67,8 +67,8 @@
 }
 
 .activity-close-btn:hover {
-  background: var(--surface-hover, #2a2a34);
-  color: var(--text, #ffffff);
+  background: var(--bg-card-hover);
+  color: var(--text-high);
 }
 
 /* Tabs */
@@ -76,15 +76,15 @@
   display: flex;
   gap: 0.5rem;
   padding: 0.75rem 1.25rem 0;
-  border-bottom: 1px solid var(--border, #32323e);
-  background: var(--surface-alt, rgba(255, 255, 255, 0.02));
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-column);
 }
 
 .activity-tab {
   background: transparent;
   border: none;
   border-bottom: 2px solid transparent;
-  color: var(--text-muted, #a0a0b0);
+  color: var(--text-muted);
   padding: 0.5rem 0.9rem 0.65rem;
   font-size: 0.9rem;
   font-weight: 500;
@@ -96,20 +96,20 @@
 }
 
 .activity-tab:hover {
-  color: var(--text, #ffffff);
+  color: var(--text-high);
 }
 
 .activity-tab.is-active {
-  color: var(--accent, #6366f1);
-  border-bottom-color: var(--accent, #6366f1);
+  color: var(--brand-kaboom);
+  border-bottom-color: var(--brand-kaboom);
 }
 
 .activity-badge {
-  background: var(--surface-hover, #2c2c38);
-  color: var(--text-muted, #b4b4c4);
+  background: var(--bg-card);
+  color: var(--text-muted);
   font-size: 0.75rem;
   padding: 0.1rem 0.45rem;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
 }
 
 /* Body & Timeline */
@@ -133,16 +133,16 @@
   align-items: flex-start;
   gap: 0.85rem;
   padding: 0.85rem 1rem;
-  border-radius: 10px;
-  background: var(--surface-alt, rgba(255, 255, 255, 0.03));
-  border: 1px solid var(--border, #32323e);
+  border-radius: var(--radius-md);
+  background: var(--bg-column);
+  border: 1px solid var(--border-subtle);
 }
 
 .activity-icon {
   width: 34px;
   height: 34px;
-  border-radius: 8px;
-  background: var(--surface-hover, #2a2a36);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -167,17 +167,17 @@
   align-items: center;
   gap: 0.5rem;
   font-size: 0.78rem;
-  color: var(--text-muted, #9a9aa8);
+  color: var(--text-muted);
 }
 
 .stage-pill {
   display: inline-block;
   padding: 0.12rem 0.5rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: 0.78rem;
   font-weight: 500;
-  background: var(--surface-hover, #2d2d3a);
-  border: 1px solid var(--border, #3c3c4c);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
 }
 
 .activity-empty,
@@ -185,10 +185,10 @@
 .activity-error {
   text-align: center;
   padding: 2.5rem 1rem;
-  color: var(--text-muted, #9a9aa8);
+  color: var(--text-muted);
   font-size: 0.95rem;
 }
 
 .activity-error {
-  color: #f87171;
+  color: var(--wip-full);
 }

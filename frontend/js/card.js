@@ -1,3 +1,5 @@
+import { icon } from "./icons.js";
+
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 const PRIO_COLORS = {
@@ -52,7 +54,7 @@ export function createCardElement(task, { isDone, isActiveStage, enteredAt, next
     const pill = document.createElement("span");
     pill.className = `cycle-pill ${aging.cls}`.trim();
     pill.title = "Tiempo en etapa actual";
-    pill.textContent = `⏱ ${aging.label}`;
+    pill.append(icon("timer"), ` ${aging.label}`);
     topRight.appendChild(pill);
   }
 

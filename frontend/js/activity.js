@@ -21,51 +21,51 @@ function describeActivity(item) {
   switch (item.action_type) {
     case "board_created":
       return {
-        icon: "📋",
+        icon: "dashboard",
         text: `Creó el tablero <strong>${escapeHtml(p.board_name || "")}</strong>`,
       };
     case "board_updated":
       return {
-        icon: "✏️",
+        icon: "edit",
         text: `Actualizó los datos del tablero`,
       };
     case "stage_created":
       return {
-        icon: "➕",
+        icon: "add",
         text: `Agregó la columna <strong>${escapeHtml(p.stage_name || "")}</strong>`,
       };
     case "stage_updated":
       return {
-        icon: "⚙️",
+        icon: "settings",
         text: `Actualizó la columna <strong>${escapeHtml(p.stage_name || "")}</strong>${
           p.wip_limit !== undefined ? ` (WIP: ${p.wip_limit === 0 ? "sin límite" : p.wip_limit})` : ""
         }`,
       };
     case "stage_deleted":
       return {
-        icon: "🗑️",
+        icon: "delete",
         text: `Eliminó la columna <strong>${escapeHtml(p.stage_name || "")}</strong>`,
       };
     case "task_created":
       return {
-        icon: "🆕",
+        icon: "add_circle",
         text: `Creó la tarjeta ${taskTag} <strong>${escapeHtml(p.title || "")}</strong>`,
       };
     case "task_updated": {
       const fields = Array.isArray(p.fields) && p.fields.length > 0 ? ` (${escapeHtml(p.fields.join(", "))})` : "";
       return {
-        icon: "📝",
+        icon: "edit_note",
         text: `Editó la tarjeta ${taskTag}${fields}`,
       };
     }
     case "task_moved":
       return {
-        icon: "➡️",
+        icon: "arrow_forward",
         text: `Movió la tarjeta ${taskTag} a otra columna`,
       };
     case "task_assigned":
       return {
-        icon: "👤",
+        icon: "person",
         text:
           p.assignee_id === null || p.assignee_id === undefined
             ? `Quitó la asignación de la tarjeta ${taskTag}`
@@ -73,22 +73,22 @@ function describeActivity(item) {
       };
     case "task_deleted":
       return {
-        icon: "🗑️",
+        icon: "delete",
         text: `Eliminó la tarjeta ${taskTag} <strong>${escapeHtml(p.title || "")}</strong>`,
       };
     case "label_added":
       return {
-        icon: "🏷️",
+        icon: "label",
         text: `Agregó una etiqueta a la tarjeta ${taskTag}`,
       };
     case "label_removed":
       return {
-        icon: "🏷️",
+        icon: "label_off",
         text: `Quitó una etiqueta de la tarjeta ${taskTag}`,
       };
     default:
       return {
-        icon: "📌",
+        icon: "push_pin",
         text: `Acción: ${escapeHtml(item.action_type || "evento")} ${taskTag}`,
       };
   }
@@ -107,7 +107,7 @@ function renderActivityList(activities) {
           const actor = item.user?.user_name ? `@${escapeHtml(item.user.user_name)}` : "Sistema";
           return `
             <li class="activity-item">
-              <div class="activity-icon" aria-hidden="true">${icon}</div>
+              <div class="activity-icon" aria-hidden="true"><span class="material-symbols-outlined">${icon}</span></div>
               <div class="activity-content">
                 <p class="activity-text">${text}</p>
                 <div class="activity-meta">
@@ -138,7 +138,7 @@ function renderMovementsList(movements) {
           const toName = m.to_stage?.stage_name ? escapeHtml(m.to_stage.stage_name) : "Destino";
           return `
             <li class="activity-item">
-              <div class="activity-icon" aria-hidden="true">🔀</div>
+              <div class="activity-icon" aria-hidden="true"><span class="material-symbols-outlined">swap_horiz</span></div>
               <div class="activity-content">
                 <p class="activity-text">
                   <strong>#${m.task_id} ${escapeHtml(m.task_title || "")}</strong>
@@ -171,7 +171,7 @@ export async function openActivityModal(boardId, boardName = "") {
     <div class="activity-modal" role="dialog" aria-modal="true" aria-labelledby="activity-modal-title">
       <div class="activity-modal-header">
         <h2 class="activity-modal-title" id="activity-modal-title">
-          ⏳ Actividad ${boardName ? `— ${escapeHtml(boardName)}` : ""}
+          <span class="material-symbols-outlined" aria-hidden="true">history</span> Actividad ${boardName ? `— ${escapeHtml(boardName)}` : ""}
         </h2>
         <button class="activity-close-btn" id="activity-close-btn" aria-label="Cerrar">&times;</button>
       </div>

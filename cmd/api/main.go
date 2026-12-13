@@ -94,6 +94,12 @@ func run() error {
 		application.NewDeleteLabel(boardRepository),
 	)
 
+	hub := apihttp.NewHub()
+	boards.SetNotifier(hub)
+	stages.SetNotifier(hub)
+	tasks.SetNotifier(hub)
+	labels.SetNotifier(hub)
+
 	srv := &http.Server{
 		Addr: ":" + cfg.AppPort,
 		Handler: apihttp.NewRouter(apihttp.Dependencies{
@@ -107,6 +113,7 @@ func run() error {
 			Users:      users,
 			Auth:       auth,
 			Labels:     labels,
+			Hub:        hub,
 			Tokens:     tokenService,
 			Origin:     cfg.CORSOrigin,
 		}),

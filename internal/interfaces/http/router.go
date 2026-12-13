@@ -22,6 +22,7 @@ type Dependencies struct {
 	Users      *handlers.Users
 	Auth       *handlers.Auth
 	Labels     *handlers.Labels
+	Hub        *Hub
 	// Tokens validates the bearer token of every protected route.
 	Tokens TokenValidator
 	// Origin is the single browser origin allowed by CORS.
@@ -74,6 +75,10 @@ func NewRouter(deps Dependencies) http.Handler {
 	mux.HandleFunc("POST /boards/{id}/labels", protected(deps.Labels.Create))
 	mux.HandleFunc("PUT /labels/{id}", protected(deps.Labels.Update))
 	mux.HandleFunc("DELETE /labels/{id}", protected(deps.Labels.Delete))
+
+	if deps.Hub != nil {
+		mux.HandleFunc("GET /ws/boards/{id}", deps.Hub.ServeWS(deps.Tokens))
+	}
 
 	return securityHeaders(logRequests(cors(deps.Origin, jsonErrors(mux))))
 }

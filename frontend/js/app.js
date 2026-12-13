@@ -8,11 +8,13 @@ import { createFiltersBar } from "./filters.js";
 import { formatHours } from "./format.js";
 import { createAvatar } from "./gravatar.js";
 import { createTaskDrawer } from "./task-drawer.js";
+import { createTaskActions } from "./task-actions.js";
 import { createTaskModal } from "./task-modal.js";
 import { initTheme } from "./theme.js";
 import { showToast } from "./toast.js";
 import { createWipModal } from "./wip-modal.js";
 import { buildStageEntryMap, computeBoardKpis } from "./wip.js";
+import { createBoardSocket } from "./ws.js";
 
 const state = {
   boards: [],
@@ -46,7 +48,13 @@ function setBoardControls(visible) {
   });
 }
 
-const taskModal = createTaskModal(handleCreateTask);
+const taskActions = createTaskActions({
+  getBoard: () => state.currentBoard,
+  getBoardView: () => boardView,
+  refresh: () => refreshCurrentBoard(),
+  onApiError: handleApiError,
+});
+const taskModal = createTaskModal(taskActions.createTask);
 const boardModal = createBoardModal(handleSaveBoard);
 const confirmModal = createConfirmModal();
 const boardAdmin = createBoardAdmin({
@@ -55,13 +63,30 @@ const boardAdmin = createBoardAdmin({
   confirmModal,
   onApiError: handleApiError,
 });
-const wipModal = createWipModal(handleSaveWip);
+const wipModal = createWipModal(taskActions.saveWip);
 const taskDrawer = createTaskDrawer({
-  onSave: handleSaveTask,
-  onDelete: handleDeleteTask,
+  onSave: taskActions.saveTask,
+  onDelete: taskActions.deleteTask,
 });
 const filtersBar = createFiltersBar({
   onChange: drawCurrentBoard,
+});
+
+let wsRefreshTimer = null;
+const boardSocket = createBoardSocket({
+  onEvent: (msg) => {
+    if (!state.currentBoard) return;
+    if (msg.board_id !== 0 && msg.board_id !== state.currentBoard.id) return;
+    if (msg.type === "board_deleted") {
+      loadWorkspace();
+      return;
+    }
+    if (boardView.querySelector(".dragging")) return;
+    clearTimeout(wsRefreshTimer);
+    wsRefreshTimer = setTimeout(() => {
+      refreshCurrentBoard().catch(() => {});
+    }, 150);
+  },
 });
 
 async function checkApiStatus() {
@@ -94,7 +119,7 @@ function drawCurrentBoard() {
       }
       drawCurrentBoard();
     },
-    onMoveTask: handleMoveTask,
+    onMoveTask: taskActions.moveTask,
     onOpenCreate: (stageId) => openCreateModal(stageId),
     onSelectTask: openTaskDrawer,
     onEditWip: (stage) => wipModal.open(stage),
@@ -124,22 +149,6 @@ async function refreshCurrentBoard(boardId = state.currentBoard?.id) {
   drawCurrentBoard();
 }
 
-async function handleSaveWip(stageId, wipLimit) {
-  try {
-    await api.updateStage(stageId, { wip_limit: wipLimit });
-    await refreshCurrentBoard();
-    showToast("Límite WIP actualizado", wipLimit === 0 ? "Columna sin límite." : `Nuevo límite: ${wipLimit}.`, "success");
-    return true;
-  } catch (err) {
-    if (err.status === 409) {
-      showToast("No se puede bajar el límite (409)", err.message);
-      return false;
-    }
-    handleApiError(err, "Error al actualizar límite WIP");
-    return false;
-  }
-}
-
 function openTaskDrawer(task) {
   if (!state.currentBoard) return;
   taskDrawer.open({
@@ -152,46 +161,6 @@ function openTaskDrawer(task) {
   });
 }
 
-async function handleSaveTask(task, form) {
-  try {
-    if (form.targetStageId !== task.stage_id) {
-      await api.moveTask(task.id, form.targetStageId);
-    }
-    await api.updateTask(task.id, {
-      title: form.title,
-      description: form.description,
-      priority_id: form.priority_id,
-      assignee_id: form.assignee_id,
-    });
-    if ((state.currentBoard?.labels || []).length > 0) {
-      await api.replaceTaskLabels(task.id, form.label_ids);
-    }
-    await refreshCurrentBoard();
-    showToast("Tarjeta actualizada", `#${task.id} guardada.`, "success");
-    return true;
-  } catch (err) {
-    if (err.status === 409) {
-      const stage = (state.currentBoard?.stages || []).find((s) => s.id === form.targetStageId);
-      showToast("Límite WIP alcanzado (409)", `La columna "${stage?.stage_name || "destino"}" está llena.`);
-      return false;
-    }
-    handleApiError(err, "Error al guardar tarjeta");
-    return false;
-  }
-}
-
-async function handleDeleteTask(taskId) {
-  try {
-    await api.deleteTask(taskId);
-    await refreshCurrentBoard();
-    showToast("Tarjeta eliminada", `#${taskId} archivada del tablero.`, "success");
-    return true;
-  } catch (err) {
-    handleApiError(err, "Error al eliminar tarjeta");
-    return false;
-  }
-}
-
 function openCreateModal(defaultStageId) {
   if (!state.currentBoard) return;
   taskModal.open({
@@ -200,24 +169,6 @@ function openCreateModal(defaultStageId) {
     labels: state.currentBoard.labels || [],
     defaultStageId,
   });
-}
-
-async function handleCreateTask(stageId, payload) {
-  try {
-    const created = await api.createTask(stageId, payload);
-    await refreshCurrentBoard();
-    showToast("Tarjeta creada", `#${created.id} añadida al tablero.`, "success");
-    return true;
-  } catch (err) {
-    if (err.status === 409) {
-      const stage = (state.currentBoard?.stages || []).find((s) => s.id === stageId);
-      const stageName = stage ? stage.stage_name : "destino";
-      showToast("Límite WIP alcanzado (409)", `No se pueden crear más tarjetas en "${stageName}".`);
-      return false;
-    }
-    handleApiError(err, "Error al crear tarjeta");
-    return false;
-  }
 }
 
 async function handleSaveBoard(name, description, editing) {
@@ -255,31 +206,6 @@ async function handleDeleteBoard() {
   }
 }
 
-async function handleMoveTask(taskId, targetStageId) {
-  try {
-    await api.moveTask(taskId, targetStageId);
-    await refreshCurrentBoard();
-  } catch (err) {
-    if (err.status === 409) {
-      const stage = (state.currentBoard?.stages || []).find((s) => s.id === targetStageId);
-      const stageName = stage ? stage.stage_name : "destino";
-      const limitInfo = stage && stage.wip_limit > 0 ? ` (${stage.wip_limit}/${stage.wip_limit})` : "";
-      showToast(
-        "Límite WIP alcanzado (409)",
-        `La columna "${stageName}" ya está al máximo${limitInfo}. Completa o mueve una tarjeta antes.`
-      );
-      const cardEl = boardView.querySelector(`[data-task-id="${taskId}"]`);
-      if (cardEl) {
-        cardEl.classList.remove("shake");
-        void cardEl.offsetWidth;
-        cardEl.classList.add("shake");
-      }
-      return;
-    }
-    handleApiError(err, "Error al mover tarjeta");
-  }
-}
-
 function handleApiError(err, fallbackTitle) {
   if (err.status === 401) {
     boot("Tu sesión ha expirado. Vuelve a iniciar sesión.");
@@ -293,6 +219,7 @@ async function selectBoard(boardId) {
     state.collapsedIds.clear();
     filtersBar.reset();
     await refreshCurrentBoard(boardId);
+    boardSocket.connect(boardId);
   } catch (err) {
     handleApiError(err, "Error al cargar tablero");
   }
@@ -311,6 +238,7 @@ async function loadWorkspace(selectId) {
     boardSelect.replaceChildren();
 
     if (state.boards.length === 0) {
+      boardSocket.disconnect();
       setBoardControls(false);
       state.currentBoard = null;
       kpiWip.textContent = "--";
@@ -356,6 +284,7 @@ async function loadWorkspace(selectId) {
 }
 
 function showAuthView(notice) {
+  boardSocket.disconnect();
   setBoardControls(false);
   userBadge.hidden = true;
   logoutBtn.hidden = true;

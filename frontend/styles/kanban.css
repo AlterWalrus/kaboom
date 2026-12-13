@@ -188,102 +188,6 @@
   min-height: 120px;
 }
 
-/* Cards */
-.card {
-  background: var(--bg-card);
-  border: 1px solid var(--border-card);
-  border-left: 3px solid var(--prio-low);
-  border-radius: var(--radius-md);
-  padding: 10px 11px;
-  box-shadow: var(--shadow-card), var(--card-highlight);
-  cursor: pointer;
-  transition: transform 0.1s ease, background 0.12s ease, opacity 0.15s ease;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.card:hover {
-  background: var(--bg-card-hover);
-  transform: translateY(-1px);
-}
-
-.card.is-done { opacity: 0.72; }
-.card.is-done:hover { opacity: 1; }
-
-.card-top,
-.card-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.card-id {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-muted);
-  font-weight: 600;
-}
-
-.card-title {
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.38;
-  color: var(--text-high);
-}
-
-.card-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.tag {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 2px 6px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--brand-kaboom) 13%, transparent);
-  color: var(--brand-kaboom);
-}
-
-.card-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--text-muted);
-}
-
-/* Form fields */
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.field label {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
-  font-weight: 600;
-}
-
-.field input {
-  background: var(--bg-column);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-high);
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  font-family: inherit;
-  font-size: 13px;
-}
-
 /* "+ Columna" button after the last column (and inside the empty state). */
 .add-column {
   flex: 0 0 auto;
@@ -314,10 +218,4 @@
 
 .empty-state .add-column {
   align-self: stretch;
-}
-
-.card-assignee {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
 }

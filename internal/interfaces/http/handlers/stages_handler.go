@@ -19,11 +19,15 @@ const (
 
 // Stages serves stage creation, edition, deletion and ordering.
 type Stages struct {
-	create  *application.CreateStage
-	update  *application.UpdateStage
-	remove  *application.DeleteStage
-	reorder *application.ReorderStages
+	create   *application.CreateStage
+	update   *application.UpdateStage
+	remove   *application.DeleteStage
+	reorder  *application.ReorderStages
+	notifier BoardNotifier
 }
+
+// SetNotifier attaches a real-time broadcaster for stage mutations.
+func (h *Stages) SetNotifier(n BoardNotifier) { h.notifier = n }
 
 // NewStages builds the handler around its use cases.
 func NewStages(create *application.CreateStage, update *application.UpdateStage, remove *application.DeleteStage, reorder *application.ReorderStages) *Stages {
@@ -100,6 +104,7 @@ func (h *Stages) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	notifyBoard(h.notifier, boardID, "stage_created")
 	respondJSON(w, http.StatusCreated, newStageResponse(view))
 }
 
@@ -148,6 +153,7 @@ func (h *Stages) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	notifyBoard(h.notifier, view.BoardID, "stage_updated")
 	respondJSON(w, http.StatusOK, newStageResponse(view))
 }
 
@@ -167,6 +173,7 @@ func (h *Stages) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	notifyBoard(h.notifier, 0, "stage_deleted")
 	respondJSON(w, http.StatusNoContent, nil)
 }
 
@@ -205,6 +212,7 @@ func (h *Stages) Reorder(w http.ResponseWriter, r *http.Request) {
 		payload = append(payload, newStageResponse(view))
 	}
 
+	notifyBoard(h.notifier, boardID, "stages_reordered")
 	respondJSON(w, http.StatusOK, stageListResponse{Stages: payload})
 }
 

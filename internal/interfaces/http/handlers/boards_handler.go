@@ -21,12 +21,16 @@ const (
 
 // Boards serves the board collection and the board screen.
 type Boards struct {
-	list   *application.ListBoards
-	get    *application.GetBoard
-	create *application.CreateBoard
-	update *application.UpdateBoard
-	remove *application.DeleteBoard
+	list     *application.ListBoards
+	get      *application.GetBoard
+	create   *application.CreateBoard
+	update   *application.UpdateBoard
+	remove   *application.DeleteBoard
+	notifier BoardNotifier
 }
+
+// SetNotifier attaches a real-time broadcaster for board mutations.
+func (h *Boards) SetNotifier(n BoardNotifier) { h.notifier = n }
 
 // NewBoards builds the handler around its use cases.
 func NewBoards(
@@ -184,6 +188,7 @@ func (h *Boards) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	notifyBoard(h.notifier, boardID, "board_updated")
 	respondJSON(w, http.StatusOK, newBoardDetailResponse(detail))
 }
 
@@ -203,6 +208,7 @@ func (h *Boards) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	notifyBoard(h.notifier, boardID, "board_deleted")
 	respondJSON(w, http.StatusNoContent, nil)
 }
 

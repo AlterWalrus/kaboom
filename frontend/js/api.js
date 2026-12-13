@@ -1,4 +1,4 @@
-const API_BASE = window.KABOOM_API_BASE || "http://localhost:8080";
+export const API_BASE = window.KABOOM_API_BASE || "http://localhost:8080";
 const TOKEN_KEY = "kaboom_token";
 
 export class ApiError extends Error {

@@ -18,10 +18,14 @@ const (
 
 // Labels serves label endpoints.
 type Labels struct {
-	create *application.CreateLabel
-	update *application.UpdateLabel
-	delete *application.DeleteLabel
+	create   *application.CreateLabel
+	update   *application.UpdateLabel
+	delete   *application.DeleteLabel
+	notifier BoardNotifier
 }
+
+// SetNotifier attaches a real-time broadcaster for label mutations.
+func (h *Labels) SetNotifier(n BoardNotifier) { h.notifier = n }
 
 // NewLabels builds the handler.
 func NewLabels(create *application.CreateLabel, update *application.UpdateLabel, delete *application.DeleteLabel) *Labels {
@@ -82,6 +86,7 @@ func (h *Labels) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	notifyBoard(h.notifier, boardID, "label_created")
 	respondJSON(w, http.StatusCreated, newLabelResponse(label))
 }
 
@@ -127,6 +132,7 @@ func (h *Labels) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	notifyBoard(h.notifier, label.BoardID, "label_updated")
 	respondJSON(w, http.StatusOK, newLabelResponse(label))
 }
 
@@ -147,5 +153,6 @@ func (h *Labels) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	notifyBoard(h.notifier, 0, "label_deleted")
 	w.WriteHeader(http.StatusNoContent)
 }

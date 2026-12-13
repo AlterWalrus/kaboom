@@ -10,7 +10,7 @@ SOME BASIC DEV RULES
 
 - **Backend:** Go 1.22 (REST API, DDD)
 - **Database:** MySQL 8; baseline in `migrations/000001_init.{up,down}.sql`, development rebuild in `scripts/schema.sql`
-- **Frontend:** SPA; the framework is still being chosen, `frontend/` is a placeholder
+- **Frontend:** Vanilla JS (ES modules) SPA with Cassette Futurism design (`frontend/`)
 - **Containers:** Docker + docker compose
 
 ## Project layout
@@ -28,7 +28,7 @@ scripts/seed.sql         # default data: root user, demo board, three tasks
 scripts/db-reset.sh      # applies schema.sql and seed.sql
 scripts/acceptance.sh    # black-box checks against docs/api.md
 docs/api.md              # REST contract (what the frontend sends and receives)
-frontend/                # SPA placeholder
+frontend/                # SPA (ES modules, Cassette Futurism UI)
 .env.example             # compose settings you can copy to .env
 ```
 
@@ -120,13 +120,9 @@ If the containerised API is still running, stop it first
 
 ### Frontend
 
-The SPA lives in `frontend/`; the framework is not chosen yet. Serve it on
-<http://localhost:5173>, which is the default `CORS_ORIGIN`. Use `localhost`,
-not `127.0.0.1`, or set `CORS_ORIGIN` to the exact origin you open. Any other
-port also needs `CORS_ORIGIN` in `.env` and an API restart, otherwise the
-browser blocks the requests.
-
-A static server is enough while the placeholder is all there is:
+The SPA lives in `frontend/` and is served automatically by `docker compose up`
+on <http://localhost:5173> (Nginx). When running the API outside Docker, serve
+`frontend/` on `http://localhost:5173` (default `CORS_ORIGIN`):
 
 ```sh
 cd frontend

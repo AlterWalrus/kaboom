@@ -25,7 +25,11 @@ type Tasks struct {
 	move          *application.MoveTask
 	replaceLabels *application.ReplaceTaskLabels
 	remove        *application.DeleteTask
+	notifier      BoardNotifier
 }
+
+// SetNotifier attaches a real-time broadcaster for task mutations.
+func (h *Tasks) SetNotifier(n BoardNotifier) { h.notifier = n }
 
 // NewTasks builds the handler around its use cases.
 func NewTasks(
@@ -110,6 +114,7 @@ func (h *Tasks) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	notifyBoard(h.notifier, task.BoardID, "task_created")
 	respondJSON(w, http.StatusCreated, newTaskResponse(task))
 }
 
@@ -217,6 +222,7 @@ func (h *Tasks) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	notifyBoard(h.notifier, task.BoardID, "task_updated")
 	respondJSON(w, http.StatusOK, newTaskResponse(task))
 }
 
@@ -261,6 +267,7 @@ func (h *Tasks) ReplaceLabels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	notifyBoard(h.notifier, task.BoardID, "task_labels_updated")
 	respondJSON(w, http.StatusOK, newTaskResponse(task))
 }
 
@@ -304,6 +311,7 @@ func (h *Tasks) Move(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	notifyBoard(h.notifier, task.BoardID, "task_moved")
 	respondJSON(w, http.StatusOK, newTaskResponse(task))
 }
 
@@ -323,6 +331,7 @@ func (h *Tasks) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	notifyBoard(h.notifier, 0, "task_deleted")
 	respondJSON(w, http.StatusNoContent, nil)
 }
 

@@ -1075,3 +1075,21 @@ curl -s $B/boards/1/movements -H "$AUTH"                 # -> the move above
 curl -s $B/boards/1/activity -H "$AUTH"                  # -> the whole feed
 curl -s $B/boards/1/metrics -H "$AUTH"
 ```
+
+---
+
+## 17. WebSocket real-time board updates
+
+### `GET /ws/boards/{id}?token=<jwt>`
+
+Upgrades to a WebSocket connection subscribed to change events on board `{id}`.
+Authentication uses the `token` query parameter (or `Authorization: Bearer <token>`).
+
+Server pushes JSON frames whenever the board or its stages, tasks, or labels mutate:
+
+```json
+{ "type": "task_moved", "board_id": 1 }
+```
+
+When a stage, task, or label is deleted by its own ID, `board_id` is `0` so any
+active board client refreshes.

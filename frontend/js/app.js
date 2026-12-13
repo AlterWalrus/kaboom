@@ -1,11 +1,10 @@
 import { api, getToken, setToken } from "./api.js";
 import { renderAuth } from "./auth.js";
 import { renderBoardView } from "./board.js";
+import { createBoardAdmin } from "./board-admin.js";
 import { createBoardModal } from "./board-modal.js";
 import { createConfirmModal } from "./confirm-modal.js";
-import { createLabelsModal } from "./labels-modal.js";
 import { createFiltersBar } from "./filters.js";
-import { createStageModal } from "./stage-modal.js";
 import { createTaskDrawer } from "./task-drawer.js";
 import { createTaskModal } from "./task-modal.js";
 import { initTheme } from "./theme.js";
@@ -47,11 +46,11 @@ function setBoardControls(visible) {
 const taskModal = createTaskModal(handleCreateTask);
 const boardModal = createBoardModal(handleSaveBoard);
 const confirmModal = createConfirmModal();
-const stageModal = createStageModal(handleCreateStage);
-const labelsModal = createLabelsModal({
-  onCreate: handleCreateLabel,
-  onUpdate: handleUpdateLabel,
-  onDelete: handleDeleteLabel,
+const boardAdmin = createBoardAdmin({
+  getBoard: () => state.currentBoard,
+  refresh: () => refreshCurrentBoard(),
+  confirmModal,
+  onApiError: handleApiError,
 });
 const wipModal = createWipModal(handleSaveWip);
 const taskDrawer = createTaskDrawer({
@@ -96,9 +95,9 @@ function drawCurrentBoard() {
     onOpenCreate: (stageId) => openCreateModal(stageId),
     onSelectTask: openTaskDrawer,
     onEditWip: (stage) => wipModal.open(stage),
-    onCreateStage: () => stageModal.open(),
-    onDeleteStage: handleDeleteStage,
-    onMoveStage: handleMoveStage,
+    onCreateStage: boardAdmin.openStageModal,
+    onDeleteStage: boardAdmin.deleteStage,
+    onMoveStage: boardAdmin.moveStage,
   });
 }
 
@@ -133,106 +132,6 @@ async function handleSaveWip(stageId, wipLimit) {
     handleApiError(err, "Error al actualizar límite WIP");
     return false;
   }
-}
-
-async function handleCreateStage(name, wipLimit) {
-  try {
-    await api.createStage(state.currentBoard.id, { stage_name: name, wip_limit: wipLimit });
-    await refreshCurrentBoard();
-    showToast("Columna creada", `"${name}" se añadió al final del tablero.`, "success");
-    return true;
-  } catch (err) {
-    handleApiError(err, "Error al crear columna");
-    return false;
-  }
-}
-
-async function handleDeleteStage(stage) {
-  const confirmed = await confirmModal.ask({
-    title: "Eliminar columna",
-    text: `¿Eliminar la columna "${stage.stage_name}"? Solo es posible si no tiene tarjetas ni historial.`,
-  });
-  if (!confirmed) return;
-  try {
-    await api.deleteStage(stage.id);
-    await refreshCurrentBoard();
-    showToast("Columna eliminada", `"${stage.stage_name}" ya no está en el tablero.`, "success");
-  } catch (err) {
-    if (err.code === "stage_in_use") {
-      showToast("No se puede eliminar (409)", "La etapa tiene tareas o historial asociado.");
-      return;
-    }
-    handleApiError(err, "Error al eliminar columna");
-  }
-}
-
-// direction: -1 moves the stage one slot left, +1 one slot right.
-async function handleMoveStage(stageId, direction) {
-  const ids = [...(state.currentBoard?.stages || [])]
-    .sort((a, b) => a.position - b.position)
-    .map((s) => s.id);
-  const from = ids.indexOf(stageId);
-  const to = from + direction;
-  if (from < 0 || to < 0 || to >= ids.length) return;
-  [ids[from], ids[to]] = [ids[to], ids[from]];
-  try {
-    await api.reorderStages(state.currentBoard.id, ids);
-    await refreshCurrentBoard();
-    showToast("Columna movida", "El orden de las columnas se actualizó.", "success");
-  } catch (err) {
-    handleApiError(err, "Error al reordenar columnas");
-  }
-}
-
-// Runs a label mutation, refreshes the board and the open manager, and maps
-// 409 label_name_taken to a Spanish toast. Returns true on success.
-async function runLabelAction(action, successTitle, successText, errorTitle) {
-  try {
-    await action();
-    await refreshCurrentBoard();
-    labelsModal.render(state.currentBoard.labels || []);
-    showToast(successTitle, successText, "success");
-    return true;
-  } catch (err) {
-    if (err.code === "label_name_taken") {
-      const msg = "Ya existe una etiqueta con ese nombre en el tablero.";
-      labelsModal.showError(msg);
-      showToast("Etiqueta duplicada (409)", msg);
-      return false;
-    }
-    handleApiError(err, errorTitle);
-    return false;
-  }
-}
-
-const handleCreateLabel = (name, color) =>
-  runLabelAction(
-    () => api.createLabel(state.currentBoard.id, { name, color }),
-    "Etiqueta creada",
-    `"${name}" ya está disponible.`,
-    "Error al crear etiqueta"
-  );
-
-const handleUpdateLabel = (label, payload) =>
-  runLabelAction(
-    () => api.updateLabel(label.id, payload),
-    "Etiqueta actualizada",
-    `"${payload.name}" se guardó.`,
-    "Error al actualizar etiqueta"
-  );
-
-async function handleDeleteLabel(label) {
-  const confirmed = await confirmModal.ask({
-    title: "Eliminar etiqueta",
-    text: `¿Eliminar la etiqueta "${label.name}"? Se quitará de todas las tarjetas que la usan.`,
-  });
-  if (!confirmed) return;
-  await runLabelAction(
-    () => api.deleteLabel(label.id),
-    "Etiqueta eliminada",
-    `"${label.name}" se quitó del tablero.`,
-    "Error al eliminar etiqueta"
-  );
 }
 
 function openTaskDrawer(task) {
@@ -503,7 +402,7 @@ boardSelect.addEventListener("change", (e) => {
 logoutBtn.addEventListener("click", logout);
 editBoardBtn.addEventListener("click", () => boardModal.open(state.currentBoard));
 deleteBoardBtn.addEventListener("click", handleDeleteBoard);
-labelsBtn.addEventListener("click", () => labelsModal.open(state.currentBoard?.labels || []));
+labelsBtn.addEventListener("click", boardAdmin.openLabels);
 openModalBtn.addEventListener("click", () => {
   const firstStage = [...(state.currentBoard?.stages || [])].sort((a, b) => a.position - b.position)[0];
   openCreateModal(firstStage?.id);
@@ -530,8 +429,7 @@ document.addEventListener("keydown", (e) => {
     confirmModal.close();
     taskDrawer.close();
     wipModal.close();
-    stageModal.close();
-    labelsModal.close();
+    boardAdmin.closeModals();
   } else if (!typing && e.key === "/") {
     e.preventDefault();
     searchInput.focus();

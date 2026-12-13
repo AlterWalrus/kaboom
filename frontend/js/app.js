@@ -5,6 +5,7 @@ import { createBoardAdmin } from "./board-admin.js";
 import { createBoardModal } from "./board-modal.js";
 import { createConfirmModal } from "./confirm-modal.js";
 import { createFiltersBar } from "./filters.js";
+import { formatHours } from "./format.js";
 import { createTaskDrawer } from "./task-drawer.js";
 import { createTaskModal } from "./task-modal.js";
 import { initTheme } from "./theme.js";
@@ -30,6 +31,7 @@ const openModalBtn = document.getElementById("open-modal-btn");
 const searchInput = document.getElementById("search-input");
 const kpiWip = document.getElementById("kpi-wip");
 const kpiDone = document.getElementById("kpi-done");
+const kpiCycle = document.getElementById("kpi-cycle");
 const userBadge = document.getElementById("user-badge");
 const logoutBtn = document.getElementById("logout-btn");
 const editBoardBtn = document.getElementById("edit-board-btn");
@@ -103,11 +105,13 @@ function drawCurrentBoard() {
 
 async function refreshCurrentBoard(boardId = state.currentBoard?.id) {
   if (!boardId) return;
-  const [board, movements] = await Promise.all([
+  const [board, movements, metrics] = await Promise.all([
     api.getBoard(boardId),
     api.listBoardMovements(boardId),
+    api.getBoardMetrics(boardId),
   ]);
   state.currentBoard = board;
+  kpiCycle.textContent = formatHours(metrics.cycle_time?.average_hours);
   state.stageEntryMap = buildStageEntryMap(movements, board.tasks);
   filtersBar.setOptions({
     priorities: state.priorities,
@@ -309,6 +313,7 @@ async function loadWorkspace(selectId) {
       state.currentBoard = null;
       kpiWip.textContent = "--";
       kpiDone.textContent = "--";
+      kpiCycle.textContent = "--";
       filtersBar.setVisible(false);
       boardView.replaceChildren();
       const empty = document.createElement("section");
@@ -355,6 +360,7 @@ function showAuthView(notice) {
   filtersBar.setVisible(false);
   kpiWip.textContent = "--";
   kpiDone.textContent = "--";
+  kpiCycle.textContent = "--";
   topbar.hidden = true;
   renderAuth(boardView, enterWorkspace, notice);
 }

@@ -6,6 +6,7 @@ import { createBoardModal } from "./board-modal.js";
 import { createConfirmModal } from "./confirm-modal.js";
 import { createFiltersBar } from "./filters.js";
 import { formatHours } from "./format.js";
+import { createAvatar } from "./gravatar.js";
 import { createTaskDrawer } from "./task-drawer.js";
 import { createTaskModal } from "./task-modal.js";
 import { initTheme } from "./theme.js";
@@ -368,7 +369,7 @@ function showAuthView(notice) {
 function enterWorkspace(user) {
   state.user = user;
   if (user) {
-    userBadge.textContent = user.user_name;
+    userBadge.replaceChildren(createAvatar(user.email, 20, user.user_name), user.user_name);
     userBadge.hidden = false;
     logoutBtn.hidden = false;
   }

@@ -64,8 +64,12 @@ function md5(text) {
   return Array.from(new Uint8Array(out.buffer), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+const hashCache = new Map();
+
 export function gravatarUrl(email, size = 64) {
-  const hash = md5(String(email || "").trim().toLowerCase());
+  const key = String(email || "").trim().toLowerCase();
+  if (!hashCache.has(key)) hashCache.set(key, md5(key));
+  const hash = hashCache.get(key);
   return `https://www.gravatar.com/avatar/${hash}?d=identicon&s=${size}`;
 }
 

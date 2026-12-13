@@ -9,7 +9,7 @@ const PRIO_COLORS = {
   1: "var(--prio-low)",
 };
 
-function safeHexColor(color) {
+export function safeHexColor(color) {
   return typeof color === "string" && HEX_COLOR_RE.test(color) ? color : null;
 }
 

@@ -1,5 +1,6 @@
 import { buildVuMeter, getWipState } from "./wip.js";
 import { createCardElement } from "./card.js";
+import { icon } from "./icons.js";
 
 function groupTasksByStage(tasks) {
   const map = new Map();
@@ -36,7 +37,24 @@ function matchesSearch(task, query) {
   return (task.labels || []).some((l) => l.name.toLowerCase().includes(query));
 }
 
-function buildColumnHeader(stage, count, wip, onCollapse, onQuickAdd, onEditWip) {
+function buildIconButton(name, title, handler) {
+  const btn = document.createElement("button");
+  btn.className = "icon-btn";
+  btn.type = "button";
+  btn.title = title;
+  btn.setAttribute("aria-label", title);
+  btn.appendChild(icon(name));
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    handler();
+  });
+  return btn;
+}
+
+// handlers: { onCollapse, onQuickAdd, onEditWip, onDelete, onMoveLeft, onMoveRight }.
+// onMoveLeft / onMoveRight are null at the ends of the board (button hidden).
+function buildColumnHeader(stage, count, wip, handlers) {
+  const { onCollapse, onQuickAdd, onEditWip, onDelete, onMoveLeft, onMoveRight } = handlers;
   const header = document.createElement("div");
   header.className = "column-header";
 
@@ -79,6 +97,14 @@ function buildColumnHeader(stage, count, wip, onCollapse, onQuickAdd, onEditWip)
   });
   actions.appendChild(addBtn);
 
+  if (onMoveLeft) {
+    actions.appendChild(buildIconButton("chevron_left", `Mover ${stage.stage_name} a la izquierda`, onMoveLeft));
+  }
+  if (onMoveRight) {
+    actions.appendChild(buildIconButton("chevron_right", `Mover ${stage.stage_name} a la derecha`, onMoveRight));
+  }
+  actions.appendChild(buildIconButton("delete", `Eliminar ${stage.stage_name}`, onDelete));
+
   const btn = document.createElement("button");
   btn.className = "icon-btn";
   btn.type = "button";
@@ -105,8 +131,19 @@ function clearDragHighlights(container) {
   });
 }
 
+function buildAddColumnButton(onCreateStage) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "add-column";
+  btn.append(icon("add"), " Columna");
+  btn.title = "Añadir columna al final";
+  btn.addEventListener("click", onCreateStage);
+  return btn;
+}
+
 export function renderBoardView(container, board, collapsedIds, searchQuery, stageEntryMap, callbacks) {
-  const { onToggleCollapse, onMoveTask, onOpenCreate, onSelectTask, onEditWip } = callbacks;
+  const { onToggleCollapse, onMoveTask, onOpenCreate, onSelectTask, onEditWip, onCreateStage, onDeleteStage, onMoveStage, getUserEmail } =
+    callbacks;
   container.replaceChildren();
   const query = (searchQuery || "").trim().toLowerCase();
 
@@ -118,7 +155,7 @@ export function renderBoardView(container, board, collapsedIds, searchQuery, sta
     h2.textContent = board.board_name;
     const p = document.createElement("p");
     p.textContent = "Este tablero aún no tiene columnas configuradas.";
-    empty.append(h2, p);
+    empty.append(h2, p, buildAddColumnButton(onCreateStage));
     container.appendChild(empty);
     return;
   }
@@ -141,14 +178,14 @@ export function renderBoardView(container, board, collapsedIds, searchQuery, sta
     col.dataset.stageId = String(stage.id);
 
     const rail = buildCollapsedRail(stage, wip);
-    const header = buildColumnHeader(
-      stage,
-      stageTasks.length,
-      wip,
-      () => onToggleCollapse(stage.id),
-      () => onOpenCreate(stage.id),
-      onEditWip
-    );
+    const header = buildColumnHeader(stage, stageTasks.length, wip, {
+      onCollapse: () => onToggleCollapse(stage.id),
+      onQuickAdd: () => onOpenCreate(stage.id),
+      onEditWip,
+      onDelete: () => onDeleteStage(stage),
+      onMoveLeft: idx > 0 ? () => onMoveStage(stage.id, -1) : null,
+      onMoveRight: idx < stages.length - 1 ? () => onMoveStage(stage.id, 1) : null,
+    });
 
     const body = document.createElement("div");
     body.className = "column-body";
@@ -160,6 +197,7 @@ export function renderBoardView(container, board, collapsedIds, searchQuery, sta
           isActiveStage,
           enteredAt: stageEntryMap?.get(task.id),
           nextStage,
+          assigneeEmail: getUserEmail?.(task.assignee?.id),
           onMove: onMoveTask,
           onSelect: onSelectTask,
           onDragStart: (t) => { draggedTask = t; },
@@ -199,4 +237,6 @@ export function renderBoardView(container, board, collapsedIds, searchQuery, sta
     col.append(rail, header, body);
     container.appendChild(col);
   });
+
+  container.appendChild(buildAddColumnButton(onCreateStage));
 }

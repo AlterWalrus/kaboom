@@ -73,6 +73,18 @@ export const api = {
   createBoard: (boardName, description) =>
     request("/boards", { method: "POST", body: { board_name: boardName, description } }),
   getBoard: (id) => request(`/boards/${id}`),
+  updateBoard: (id, payload) => request(`/boards/${id}`, { method: "PUT", body: payload }),
+  deleteBoard: (id) => request(`/boards/${id}`, { method: "DELETE" }),
+  createStage: (boardId, payload) =>
+    request(`/boards/${boardId}/stages`, { method: "POST", body: payload }),
+  reorderStages: (boardId, ids) =>
+    request(`/boards/${boardId}/stages/order`, { method: "PUT", body: { stage_ids: ids } }),
+  deleteStage: (stageId) => request(`/stages/${stageId}`, { method: "DELETE" }),
+  createLabel: (boardId, payload) =>
+    request(`/boards/${boardId}/labels`, { method: "POST", body: payload }),
+  updateLabel: (labelId, payload) =>
+    request(`/labels/${labelId}`, { method: "PUT", body: payload }),
+  deleteLabel: (labelId) => request(`/labels/${labelId}`, { method: "DELETE" }),
   getBoardMetrics: (id) => request(`/boards/${id}/metrics`),
   listBoardMovements: (id) => request(`/boards/${id}/movements`),
   listBoardActivity: (id) => request(`/boards/${id}/activity`),

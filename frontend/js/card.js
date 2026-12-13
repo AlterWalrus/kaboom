@@ -1,3 +1,4 @@
+import { createAvatar } from "./gravatar.js";
 import { icon } from "./icons.js";
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -9,7 +10,7 @@ const PRIO_COLORS = {
   1: "var(--prio-low)",
 };
 
-function safeHexColor(color) {
+export function safeHexColor(color) {
   return typeof color === "string" && HEX_COLOR_RE.test(color) ? color : null;
 }
 
@@ -30,7 +31,10 @@ function getAgingInfo(task, isActiveStage, enteredAt) {
   return { label, cls };
 }
 
-export function createCardElement(task, { isDone, isActiveStage, enteredAt, nextStage, onMove, onSelect, onDragStart, onDragEnd }) {
+export function createCardElement(
+  task,
+  { isDone, isActiveStage, enteredAt, nextStage, assigneeEmail, onMove, onSelect, onDragStart, onDragEnd }
+) {
   const card = document.createElement("article");
   card.className = isDone ? "card is-done" : "card";
   card.draggable = true;
@@ -103,8 +107,12 @@ export function createCardElement(task, { isDone, isActiveStage, enteredAt, next
   });
 
   const assignee = document.createElement("span");
-  assignee.className = "card-meta";
-  assignee.textContent = task.assignee?.user_name ? `@${task.assignee.user_name}` : "";
+  assignee.className = "card-meta card-assignee";
+  if (task.assignee?.user_name) {
+    // The task only carries {id, user_name}; the email comes from GET /users.
+    if (assigneeEmail) assignee.appendChild(createAvatar(assigneeEmail, 16, task.assignee.user_name));
+    assignee.append(`@${task.assignee.user_name}`);
+  }
 
   footer.append(tagsWrap, assignee);
   card.append(top, title, footer);

@@ -23,6 +23,8 @@
         <span class="brand-badge">Kaboom</span>
       </div>
       <select id="board-select" class="board-select" aria-label="Selector de tablero" hidden></select>
+      <button type="button" class="icon-btn" id="edit-board-btn" title="Editar tablero" aria-label="Editar tablero" hidden><span class="material-symbols-outlined" aria-hidden="true">edit</span></button>
+      <button type="button" class="icon-btn" id="delete-board-btn" title="Eliminar tablero" aria-label="Eliminar tablero" hidden><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>
     </div>
 
     <div class="kpi-strip">
@@ -31,6 +33,7 @@
         API <strong id="api-status">...</strong>
       </div>
       <div class="kpi-pill">WIP <strong id="kpi-wip">--</strong></div>
+      <div class="kpi-pill">CT PROM <strong id="kpi-cycle">--</strong></div>
       <div class="kpi-pill">HECHO <strong id="kpi-done">--</strong></div>
     </div>
 
@@ -40,6 +43,7 @@
         <input type="text" id="search-input" placeholder="Filtrar..." aria-label="Buscar tarjetas" />
         <span class="kbd">/</span>
       </div>
+      <button class="btn" id="labels-btn" title="Gestionar etiquetas del tablero" hidden><span class="material-symbols-outlined" aria-hidden="true">label</span> Etiquetas</button>
       <button class="btn" id="open-metrics-btn" title="Ver métricas del tablero"><span class="material-symbols-outlined" aria-hidden="true">monitoring</span> Métricas</button>
       <button class="btn" id="open-activity-btn" title="Ver historial de actividad y movimientos"><span class="material-symbols-outlined" aria-hidden="true">history</span> Actividad</button>
       <button class="btn" id="theme-toggle" title="Cambiar entre modo oscuro y piedra mate"><span class="material-symbols-outlined" aria-hidden="true">dark_mode</span> Tema</button>

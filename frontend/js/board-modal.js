@@ -11,8 +11,10 @@ function createFormField(id, labelText, control) {
   return wrap;
 }
 
-// Modal to create a board (POST /boards). A new board is empty on purpose:
-// the stages are created afterwards in the board itself.
+// Modal to create (POST /boards) or edit (PUT /boards/{id}) a board. A new board
+// is empty on purpose: the stages are created afterwards in the board itself.
+// open() creates; open(board) edits. The submit callback receives the board
+// being edited as third argument (null when creating).
 export function createBoardModal(onSubmitBoard) {
   const backdrop = document.createElement("div");
   backdrop.className = "modal-backdrop";
@@ -69,6 +71,8 @@ export function createBoardModal(onSubmitBoard) {
   backdrop.appendChild(form);
   document.body.appendChild(backdrop);
 
+  let editing = null;
+
   function close() {
     backdrop.classList.remove("open");
   }
@@ -91,7 +95,7 @@ export function createBoardModal(onSubmitBoard) {
 
     submitBtn.disabled = true;
     errorBox.hidden = true;
-    const ok = await onSubmitBoard(name, descInput.value.trim());
+    const ok = await onSubmitBoard(name, descInput.value.trim(), editing);
     submitBtn.disabled = false;
     if (ok) {
       form.reset();
@@ -99,8 +103,15 @@ export function createBoardModal(onSubmitBoard) {
     }
   });
 
-  function open() {
+  function open(board = null) {
+    editing = board;
     form.reset();
+    h2.textContent = board ? "Editar tablero" : "Nuevo tablero";
+    submitBtn.textContent = board ? "Guardar cambios" : "Crear tablero";
+    if (board) {
+      nameInput.value = board.board_name;
+      descInput.value = board.description || "";
+    }
     errorBox.hidden = true;
     backdrop.classList.add("open");
     setTimeout(() => nameInput.focus(), 20);

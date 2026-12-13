@@ -1,8 +1,12 @@
 import { api, getToken, setToken } from "./api.js";
 import { renderAuth } from "./auth.js";
 import { renderBoardView } from "./board.js";
+import { createBoardAdmin } from "./board-admin.js";
 import { createBoardModal } from "./board-modal.js";
+import { createConfirmModal } from "./confirm-modal.js";
 import { createFiltersBar } from "./filters.js";
+import { formatHours } from "./format.js";
+import { createAvatar } from "./gravatar.js";
 import { createTaskDrawer } from "./task-drawer.js";
 import { createTaskModal } from "./task-modal.js";
 import { initTheme } from "./theme.js";
@@ -28,11 +32,29 @@ const openModalBtn = document.getElementById("open-modal-btn");
 const searchInput = document.getElementById("search-input");
 const kpiWip = document.getElementById("kpi-wip");
 const kpiDone = document.getElementById("kpi-done");
+const kpiCycle = document.getElementById("kpi-cycle");
 const userBadge = document.getElementById("user-badge");
 const logoutBtn = document.getElementById("logout-btn");
+const editBoardBtn = document.getElementById("edit-board-btn");
+const deleteBoardBtn = document.getElementById("delete-board-btn");
+const labelsBtn = document.getElementById("labels-btn");
+const boardControls = [boardSelect, openModalBtn, editBoardBtn, deleteBoardBtn, labelsBtn];
+
+function setBoardControls(visible) {
+  boardControls.forEach((el) => {
+    el.hidden = !visible;
+  });
+}
 
 const taskModal = createTaskModal(handleCreateTask);
-const boardModal = createBoardModal(handleCreateBoard);
+const boardModal = createBoardModal(handleSaveBoard);
+const confirmModal = createConfirmModal();
+const boardAdmin = createBoardAdmin({
+  getBoard: () => state.currentBoard,
+  refresh: () => refreshCurrentBoard(),
+  confirmModal,
+  onApiError: handleApiError,
+});
 const wipModal = createWipModal(handleSaveWip);
 const taskDrawer = createTaskDrawer({
   onSave: handleSaveTask,
@@ -76,16 +98,22 @@ function drawCurrentBoard() {
     onOpenCreate: (stageId) => openCreateModal(stageId),
     onSelectTask: openTaskDrawer,
     onEditWip: (stage) => wipModal.open(stage),
+    onCreateStage: boardAdmin.openStageModal,
+    onDeleteStage: boardAdmin.deleteStage,
+    onMoveStage: boardAdmin.moveStage,
+    getUserEmail: (userId) => state.users.find((u) => u.id === userId)?.email,
   });
 }
 
 async function refreshCurrentBoard(boardId = state.currentBoard?.id) {
   if (!boardId) return;
-  const [board, movements] = await Promise.all([
+  const [board, movements, metrics] = await Promise.all([
     api.getBoard(boardId),
     api.listBoardMovements(boardId),
+    api.getBoardMetrics(boardId),
   ]);
   state.currentBoard = board;
+  kpiCycle.textContent = formatHours(metrics.cycle_time?.average_hours);
   state.stageEntryMap = buildStageEntryMap(movements, board.tasks);
   filtersBar.setOptions({
     priorities: state.priorities,
@@ -192,15 +220,38 @@ async function handleCreateTask(stageId, payload) {
   }
 }
 
-async function handleCreateBoard(name, description) {
+async function handleSaveBoard(name, description, editing) {
   try {
-    const created = await api.createBoard(name, description);
-    await loadWorkspace();
-    showToast("Tablero creado", `"${created.board_name}" está listo.`, "success");
+    if (editing) {
+      await api.updateBoard(editing.id, { board_name: name, description });
+      await loadWorkspace(editing.id);
+      showToast("Tablero actualizado", `"${name}" se guardó.`, "success");
+    } else {
+      const created = await api.createBoard(name, description);
+      await loadWorkspace();
+      showToast("Tablero creado", `"${created.board_name}" está listo.`, "success");
+    }
     return true;
   } catch (err) {
-    handleApiError(err, "Error al crear tablero");
+    handleApiError(err, editing ? "Error al actualizar tablero" : "Error al crear tablero");
     return false;
+  }
+}
+
+async function handleDeleteBoard() {
+  const board = state.currentBoard;
+  if (!board) return;
+  const confirmed = await confirmModal.ask({
+    title: "Eliminar tablero",
+    text: `¿Eliminar "${board.board_name}"? Sus columnas y tarjetas dejarán de estar disponibles.`,
+  });
+  if (!confirmed) return;
+  try {
+    await api.deleteBoard(board.id);
+    await loadWorkspace();
+    showToast("Tablero eliminado", `"${board.board_name}" fue eliminado.`, "success");
+  } catch (err) {
+    handleApiError(err, "Error al eliminar tablero");
   }
 }
 
@@ -247,7 +298,7 @@ async function selectBoard(boardId) {
   }
 }
 
-async function loadWorkspace() {
+async function loadWorkspace(selectId) {
   try {
     const [boards, priorities, users] = await Promise.all([
       api.listBoards(),
@@ -260,8 +311,11 @@ async function loadWorkspace() {
     boardSelect.replaceChildren();
 
     if (state.boards.length === 0) {
-      boardSelect.hidden = true;
-      openModalBtn.hidden = true;
+      setBoardControls(false);
+      state.currentBoard = null;
+      kpiWip.textContent = "--";
+      kpiDone.textContent = "--";
+      kpiCycle.textContent = "--";
       filtersBar.setVisible(false);
       boardView.replaceChildren();
       const empty = document.createElement("section");
@@ -292,22 +346,23 @@ async function loadWorkspace() {
     newBoardOpt.textContent = "＋ Nuevo tablero";
     boardSelect.appendChild(newBoardOpt);
 
-    boardSelect.hidden = false;
-    openModalBtn.hidden = false;
-    await selectBoard(state.boards[0].id);
+    setBoardControls(true);
+    const target = state.boards.find((b) => b.id === selectId) || state.boards[0];
+    boardSelect.value = String(target.id);
+    await selectBoard(target.id);
   } catch (err) {
     handleApiError(err, "Error de API");
   }
 }
 
 function showAuthView(notice) {
-  boardSelect.hidden = true;
-  openModalBtn.hidden = true;
+  setBoardControls(false);
   userBadge.hidden = true;
   logoutBtn.hidden = true;
   filtersBar.setVisible(false);
   kpiWip.textContent = "--";
   kpiDone.textContent = "--";
+  kpiCycle.textContent = "--";
   topbar.hidden = true;
   renderAuth(boardView, enterWorkspace, notice);
 }
@@ -315,7 +370,7 @@ function showAuthView(notice) {
 function enterWorkspace(user) {
   state.user = user;
   if (user) {
-    userBadge.textContent = user.user_name;
+    userBadge.replaceChildren(createAvatar(user.email, 20, user.user_name), user.user_name);
     userBadge.hidden = false;
     logoutBtn.hidden = false;
   }
@@ -353,6 +408,9 @@ boardSelect.addEventListener("change", (e) => {
   selectBoard(Number(e.target.value));
 });
 logoutBtn.addEventListener("click", logout);
+editBoardBtn.addEventListener("click", () => boardModal.open(state.currentBoard));
+deleteBoardBtn.addEventListener("click", handleDeleteBoard);
+labelsBtn.addEventListener("click", boardAdmin.openLabels);
 openModalBtn.addEventListener("click", () => {
   const firstStage = [...(state.currentBoard?.stages || [])].sort((a, b) => a.position - b.position)[0];
   openCreateModal(firstStage?.id);
@@ -376,8 +434,10 @@ document.addEventListener("keydown", (e) => {
     }
     taskModal.close();
     boardModal.close();
+    confirmModal.close();
     taskDrawer.close();
     wipModal.close();
+    boardAdmin.closeModals();
   } else if (!typing && e.key === "/") {
     e.preventDefault();
     searchInput.focus();

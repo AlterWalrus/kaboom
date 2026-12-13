@@ -252,3 +252,27 @@ body {
   line-height: 1.4;
   color: var(--text-mid);
 }
+
+.brand-group .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+/* Gravatar avatars (topbar badge, card assignee). */
+.avatar {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-card);
+  object-fit: cover;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.avatar-fallback {
+  display: inline-grid;
+  place-items: center;
+  background: var(--bg-column);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+}

@@ -1,6 +1,7 @@
 import { api, getToken, setToken } from "./api.js";
 import { renderAuth } from "./auth.js";
 import { renderBoardView } from "./board.js";
+import { createBoardModal } from "./board-modal.js";
 import { createFiltersBar } from "./filters.js";
 import { createTaskDrawer } from "./task-drawer.js";
 import { createTaskModal } from "./task-modal.js";
@@ -31,6 +32,7 @@ const userBadge = document.getElementById("user-badge");
 const logoutBtn = document.getElementById("logout-btn");
 
 const taskModal = createTaskModal(handleCreateTask);
+const boardModal = createBoardModal(handleCreateBoard);
 const wipModal = createWipModal(handleSaveWip);
 const taskDrawer = createTaskDrawer({
   onSave: handleSaveTask,
@@ -190,6 +192,18 @@ async function handleCreateTask(stageId, payload) {
   }
 }
 
+async function handleCreateBoard(name, description) {
+  try {
+    const created = await api.createBoard(name, description);
+    await loadWorkspace();
+    showToast("Tablero creado", `"${created.board_name}" está listo.`, "success");
+    return true;
+  } catch (err) {
+    handleApiError(err, "Error al crear tablero");
+    return false;
+  }
+}
+
 async function handleMoveTask(taskId, targetStageId) {
   try {
     await api.moveTask(taskId, targetStageId);
@@ -255,8 +269,13 @@ async function loadWorkspace() {
       const h2 = document.createElement("h2");
       h2.textContent = "Sin tableros";
       const p = document.createElement("p");
-      p.textContent = "No hay tableros disponibles todavía.";
-      empty.append(h2, p);
+      p.textContent = "No hay tableros disponibles todavía. Crea el primero para empezar.";
+      const createBtn = document.createElement("button");
+      createBtn.type = "button";
+      createBtn.className = "btn btn-primary";
+      createBtn.textContent = "＋ Crear tablero";
+      createBtn.addEventListener("click", () => boardModal.open());
+      empty.append(h2, p, createBtn);
       boardView.appendChild(empty);
       return;
     }
@@ -267,6 +286,11 @@ async function loadWorkspace() {
       opt.textContent = b.board_name;
       boardSelect.appendChild(opt);
     });
+
+    const newBoardOpt = document.createElement("option");
+    newBoardOpt.value = "__new__";
+    newBoardOpt.textContent = "＋ Nuevo tablero";
+    boardSelect.appendChild(newBoardOpt);
 
     boardSelect.hidden = false;
     openModalBtn.hidden = false;
@@ -320,7 +344,14 @@ async function boot(notice) {
   }
 }
 
-boardSelect.addEventListener("change", (e) => selectBoard(Number(e.target.value)));
+boardSelect.addEventListener("change", (e) => {
+  if (e.target.value === "__new__") {
+    boardSelect.value = String(state.currentBoard?.id ?? "");
+    boardModal.open();
+    return;
+  }
+  selectBoard(Number(e.target.value));
+});
 logoutBtn.addEventListener("click", logout);
 openModalBtn.addEventListener("click", () => {
   const firstStage = [...(state.currentBoard?.stages || [])].sort((a, b) => a.position - b.position)[0];
@@ -344,6 +375,7 @@ document.addEventListener("keydown", (e) => {
       searchInput.blur();
     }
     taskModal.close();
+    boardModal.close();
     taskDrawer.close();
     wipModal.close();
   } else if (!typing && e.key === "/") {

@@ -70,6 +70,8 @@ export const api = {
     }),
   me: () => request("/auth/me"),
   listBoards: () => request("/boards"),
+  createBoard: (boardName, description) =>
+    request("/boards", { method: "POST", body: { board_name: boardName, description } }),
   getBoard: (id) => request(`/boards/${id}`),
   getBoardMetrics: (id) => request(`/boards/${id}/metrics`),
   listBoardMovements: (id) => request(`/boards/${id}/movements`),

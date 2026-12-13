@@ -1,7 +1,9 @@
 import { api, setToken } from "./api.js";
+import { showToast } from "./toast.js";
 
-// Full Login / Register view. Replaces the temporary auth stub and follows the
-// Cassette Futurism guide in docs/frontend-design.md §4.1.
+// Full Login / Register view. Follows docs/frontend-design.md §4.1.
+// Both forms use noValidate so validation is done here with Spanish messages
+// instead of the browser's native (often English) bubbles.
 export function renderAuth(container, onAuthenticated, notice = null) {
   container.replaceChildren();
 
@@ -76,7 +78,6 @@ function createField(id, labelText, type, placeholder, opts = {}) {
   const input = document.createElement("input");
   input.id = id;
   input.type = type;
-  input.required = true;
   input.placeholder = placeholder;
   if (opts.autocomplete) input.autocomplete = opts.autocomplete;
   if (opts.minLength) input.minLength = opts.minLength;
@@ -88,14 +89,35 @@ function createField(id, labelText, type, placeholder, opts = {}) {
 
 function createErrorBox() {
   const box = document.createElement("div");
-  box.className = "auth-error";
+  box.className = "form-error";
   box.hidden = true;
   return box;
+}
+
+// Returns an error message string, or null when valid.
+function validateRegister(userName, email, password) {
+  if (!userName) return "El nombre de usuario es obligatorio.";
+  if (userName.length < 3) return "El nombre de usuario debe tener al menos 3 caracteres.";
+  if (userName.length > 50) return "El nombre de usuario no puede superar los 50 caracteres.";
+  if (!/^[a-zA-Z0-9._-]+$/.test(userName)) {
+    return "El nombre de usuario solo admite letras, números, '.', '-' y '_'.";
+  }
+
+  if (!email) return "El correo es obligatorio.";
+  if (email.length > 254) return "El correo no puede superar los 254 caracteres.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "El correo no es válido.";
+
+  if (!password) return "La contraseña es obligatoria.";
+  if (password.length < 8) return "La contraseña debe tener al menos 8 caracteres.";
+  if (password.length > 72) return "La contraseña no puede superar los 72 caracteres.";
+
+  return null;
 }
 
 function buildLoginForm(onAuthenticated) {
   const form = document.createElement("form");
   form.className = "auth-form";
+  form.noValidate = true;
 
   const email = createField("auth-email", "Correo", "email", "usuario@kaboom.local", {
     autocomplete: "email",
@@ -116,10 +138,23 @@ function buildLoginForm(onAuthenticated) {
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const emailValue = email.input.value.trim();
+    const passwordValue = password.input.value;
+    if (!emailValue) {
+      error.textContent = "El correo es obligatorio.";
+      error.hidden = false;
+      return;
+    }
+    if (!passwordValue) {
+      error.textContent = "La contraseña es obligatoria.";
+      error.hidden = false;
+      return;
+    }
+
     cta.disabled = true;
     error.hidden = true;
     try {
-      const res = await api.login(email.input.value.trim(), password.input.value);
+      const res = await api.login(emailValue, passwordValue);
       setToken(res.token);
       onAuthenticated(res.user);
     } catch (err) {
@@ -135,6 +170,7 @@ function buildLoginForm(onAuthenticated) {
 function buildRegisterForm(onAuthenticated) {
   const form = document.createElement("form");
   form.className = "auth-form";
+  form.noValidate = true;
   form.hidden = true;
 
   const userName = createField("auth-user", "Usuario", "text", "ana", {
@@ -163,15 +199,24 @@ function buildRegisterForm(onAuthenticated) {
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
+
+    const userNameValue = userName.input.value.trim();
+    const emailValue = email.input.value.trim();
+    const passwordValue = password.input.value;
+
+    const validationError = validateRegister(userNameValue, emailValue, passwordValue);
+    if (validationError) {
+      error.textContent = validationError;
+      error.hidden = false;
+      return;
+    }
+
     cta.disabled = true;
     error.hidden = true;
     try {
-      const res = await api.register(
-        userName.input.value.trim(),
-        email.input.value.trim(),
-        password.input.value
-      );
+      const res = await api.register(userNameValue, emailValue, passwordValue);
       setToken(res.token);
+      showToast("Cuenta creada", `Bienvenido, ${res.user.user_name}.`, "success");
       onAuthenticated(res.user);
     } catch (err) {
       error.textContent = err.message || "No se pudo crear la cuenta.";

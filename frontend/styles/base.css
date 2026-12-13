@@ -232,3 +232,15 @@ body {
   font-size: 12px;
   margin-bottom: 3px;
 }
+
+/* Inline error box used by forms (auth and board creation). */
+.form-error {
+  border: 1px solid var(--border-subtle);
+  border-left: 4px solid var(--wip-full);
+  background: var(--bg-column);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-mid);
+}

@@ -90,6 +90,8 @@ function drawCurrentBoard() {
     onSelectTask: openTaskDrawer,
     onEditWip: (stage) => wipModal.open(stage),
     onCreateStage: () => stageModal.open(),
+    onDeleteStage: handleDeleteStage,
+    onMoveStage: handleMoveStage,
   });
 }
 
@@ -135,6 +137,43 @@ async function handleCreateStage(name, wipLimit) {
   } catch (err) {
     handleApiError(err, "Error al crear columna");
     return false;
+  }
+}
+
+async function handleDeleteStage(stage) {
+  const confirmed = await confirmModal.ask({
+    title: "Eliminar columna",
+    text: `¿Eliminar la columna "${stage.stage_name}"? Solo es posible si no tiene tarjetas ni historial.`,
+  });
+  if (!confirmed) return;
+  try {
+    await api.deleteStage(stage.id);
+    await refreshCurrentBoard();
+    showToast("Columna eliminada", `"${stage.stage_name}" ya no está en el tablero.`, "success");
+  } catch (err) {
+    if (err.code === "stage_in_use") {
+      showToast("No se puede eliminar (409)", "La etapa tiene tareas o historial asociado.");
+      return;
+    }
+    handleApiError(err, "Error al eliminar columna");
+  }
+}
+
+// direction: -1 moves the stage one slot left, +1 one slot right.
+async function handleMoveStage(stageId, direction) {
+  const ids = [...(state.currentBoard?.stages || [])]
+    .sort((a, b) => a.position - b.position)
+    .map((s) => s.id);
+  const from = ids.indexOf(stageId);
+  const to = from + direction;
+  if (from < 0 || to < 0 || to >= ids.length) return;
+  [ids[from], ids[to]] = [ids[to], ids[from]];
+  try {
+    await api.reorderStages(state.currentBoard.id, ids);
+    await refreshCurrentBoard();
+    showToast("Columna movida", "El orden de las columnas se actualizó.", "success");
+  } catch (err) {
+    handleApiError(err, "Error al reordenar columnas");
   }
 }
 

@@ -37,7 +37,24 @@ function matchesSearch(task, query) {
   return (task.labels || []).some((l) => l.name.toLowerCase().includes(query));
 }
 
-function buildColumnHeader(stage, count, wip, onCollapse, onQuickAdd, onEditWip) {
+function buildIconButton(name, title, handler) {
+  const btn = document.createElement("button");
+  btn.className = "icon-btn";
+  btn.type = "button";
+  btn.title = title;
+  btn.setAttribute("aria-label", title);
+  btn.appendChild(icon(name));
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    handler();
+  });
+  return btn;
+}
+
+// handlers: { onCollapse, onQuickAdd, onEditWip, onDelete, onMoveLeft, onMoveRight }.
+// onMoveLeft / onMoveRight are null at the ends of the board (button hidden).
+function buildColumnHeader(stage, count, wip, handlers) {
+  const { onCollapse, onQuickAdd, onEditWip, onDelete, onMoveLeft, onMoveRight } = handlers;
   const header = document.createElement("div");
   header.className = "column-header";
 
@@ -80,6 +97,14 @@ function buildColumnHeader(stage, count, wip, onCollapse, onQuickAdd, onEditWip)
   });
   actions.appendChild(addBtn);
 
+  if (onMoveLeft) {
+    actions.appendChild(buildIconButton("chevron_left", `Mover ${stage.stage_name} a la izquierda`, onMoveLeft));
+  }
+  if (onMoveRight) {
+    actions.appendChild(buildIconButton("chevron_right", `Mover ${stage.stage_name} a la derecha`, onMoveRight));
+  }
+  actions.appendChild(buildIconButton("delete", `Eliminar ${stage.stage_name}`, onDelete));
+
   const btn = document.createElement("button");
   btn.className = "icon-btn";
   btn.type = "button";
@@ -117,7 +142,8 @@ function buildAddColumnButton(onCreateStage) {
 }
 
 export function renderBoardView(container, board, collapsedIds, searchQuery, stageEntryMap, callbacks) {
-  const { onToggleCollapse, onMoveTask, onOpenCreate, onSelectTask, onEditWip, onCreateStage } = callbacks;
+  const { onToggleCollapse, onMoveTask, onOpenCreate, onSelectTask, onEditWip, onCreateStage, onDeleteStage, onMoveStage } =
+    callbacks;
   container.replaceChildren();
   const query = (searchQuery || "").trim().toLowerCase();
 
@@ -152,14 +178,14 @@ export function renderBoardView(container, board, collapsedIds, searchQuery, sta
     col.dataset.stageId = String(stage.id);
 
     const rail = buildCollapsedRail(stage, wip);
-    const header = buildColumnHeader(
-      stage,
-      stageTasks.length,
-      wip,
-      () => onToggleCollapse(stage.id),
-      () => onOpenCreate(stage.id),
-      onEditWip
-    );
+    const header = buildColumnHeader(stage, stageTasks.length, wip, {
+      onCollapse: () => onToggleCollapse(stage.id),
+      onQuickAdd: () => onOpenCreate(stage.id),
+      onEditWip,
+      onDelete: () => onDeleteStage(stage),
+      onMoveLeft: idx > 0 ? () => onMoveStage(stage.id, -1) : null,
+      onMoveRight: idx < stages.length - 1 ? () => onMoveStage(stage.id, 1) : null,
+    });
 
     const body = document.createElement("div");
     body.className = "column-body";

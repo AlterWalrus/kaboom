@@ -2,7 +2,7 @@
 // false on cancel, backdrop click or Esc (via close()).
 export function createConfirmModal() {
   const backdrop = document.createElement("div");
-  backdrop.className = "modal-backdrop";
+  backdrop.className = "modal-backdrop modal-backdrop-top";
 
   const box = document.createElement("div");
   box.className = "modal";

@@ -283,3 +283,35 @@
   font-family: inherit;
   font-size: 13px;
 }
+
+/* "+ Columna" button after the last column (and inside the empty state). */
+.add-column {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  min-width: 140px;
+  border: 1px dashed var(--border-card);
+  background: transparent;
+  color: var(--text-muted);
+  padding: 10px 14px;
+  border-radius: var(--radius-lg);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.add-column:hover {
+  color: var(--text-high);
+  border-color: var(--brand-kaboom);
+  background: var(--bg-column);
+}
+
+.empty-state .add-column {
+  align-self: stretch;
+}

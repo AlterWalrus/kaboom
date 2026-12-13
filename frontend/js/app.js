@@ -4,6 +4,7 @@ import { renderBoardView } from "./board.js";
 import { createBoardModal } from "./board-modal.js";
 import { createConfirmModal } from "./confirm-modal.js";
 import { createFiltersBar } from "./filters.js";
+import { createStageModal } from "./stage-modal.js";
 import { createTaskDrawer } from "./task-drawer.js";
 import { createTaskModal } from "./task-modal.js";
 import { initTheme } from "./theme.js";
@@ -44,6 +45,7 @@ function setBoardControls(visible) {
 const taskModal = createTaskModal(handleCreateTask);
 const boardModal = createBoardModal(handleSaveBoard);
 const confirmModal = createConfirmModal();
+const stageModal = createStageModal(handleCreateStage);
 const wipModal = createWipModal(handleSaveWip);
 const taskDrawer = createTaskDrawer({
   onSave: handleSaveTask,
@@ -87,6 +89,7 @@ function drawCurrentBoard() {
     onOpenCreate: (stageId) => openCreateModal(stageId),
     onSelectTask: openTaskDrawer,
     onEditWip: (stage) => wipModal.open(stage),
+    onCreateStage: () => stageModal.open(),
   });
 }
 
@@ -119,6 +122,18 @@ async function handleSaveWip(stageId, wipLimit) {
       return false;
     }
     handleApiError(err, "Error al actualizar límite WIP");
+    return false;
+  }
+}
+
+async function handleCreateStage(name, wipLimit) {
+  try {
+    await api.createStage(state.currentBoard.id, { stage_name: name, wip_limit: wipLimit });
+    await refreshCurrentBoard();
+    showToast("Columna creada", `"${name}" se añadió al final del tablero.`, "success");
+    return true;
+  } catch (err) {
+    handleApiError(err, "Error al crear columna");
     return false;
   }
 }
@@ -417,6 +432,7 @@ document.addEventListener("keydown", (e) => {
     confirmModal.close();
     taskDrawer.close();
     wipModal.close();
+    stageModal.close();
   } else if (!typing && e.key === "/") {
     e.preventDefault();
     searchInput.focus();

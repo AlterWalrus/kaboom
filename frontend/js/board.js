@@ -1,5 +1,6 @@
 import { buildVuMeter, getWipState } from "./wip.js";
 import { createCardElement } from "./card.js";
+import { icon } from "./icons.js";
 
 function groupTasksByStage(tasks) {
   const map = new Map();
@@ -105,8 +106,18 @@ function clearDragHighlights(container) {
   });
 }
 
+function buildAddColumnButton(onCreateStage) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "add-column";
+  btn.append(icon("add"), " Columna");
+  btn.title = "Añadir columna al final";
+  btn.addEventListener("click", onCreateStage);
+  return btn;
+}
+
 export function renderBoardView(container, board, collapsedIds, searchQuery, stageEntryMap, callbacks) {
-  const { onToggleCollapse, onMoveTask, onOpenCreate, onSelectTask, onEditWip } = callbacks;
+  const { onToggleCollapse, onMoveTask, onOpenCreate, onSelectTask, onEditWip, onCreateStage } = callbacks;
   container.replaceChildren();
   const query = (searchQuery || "").trim().toLowerCase();
 
@@ -118,7 +129,7 @@ export function renderBoardView(container, board, collapsedIds, searchQuery, sta
     h2.textContent = board.board_name;
     const p = document.createElement("p");
     p.textContent = "Este tablero aún no tiene columnas configuradas.";
-    empty.append(h2, p);
+    empty.append(h2, p, buildAddColumnButton(onCreateStage));
     container.appendChild(empty);
     return;
   }
@@ -199,4 +210,6 @@ export function renderBoardView(container, board, collapsedIds, searchQuery, sta
     col.append(rail, header, body);
     container.appendChild(col);
   });
+
+  container.appendChild(buildAddColumnButton(onCreateStage));
 }

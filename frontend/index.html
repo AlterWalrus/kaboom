@@ -1,13 +1,64 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="dark">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Kanban Dashboard</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kaboom</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/auth.css" />
+  <link rel="stylesheet" href="./styles/base.css?v=3" />
+  <link rel="stylesheet" href="./styles/kanban.css?v=2" />
+  <link rel="stylesheet" href="./styles/metrics.css" />
+  <link rel="stylesheet" href="./styles/activity.css" />
+  <link rel="stylesheet" href="./styles/filters.css" />
+  <link rel="stylesheet" href="./styles/interactions.css" />
+  <link rel="stylesheet" href="./styles/modal.css" />
+  <link rel="stylesheet" href="./styles/drawer.css?v=2" />
 </head>
 <body>
-  <!-- TODO: consume the REST API to render boards, stages, tasks and metrics. -->
-  <h1>Kanban Dashboard</h1>
-  <p>En construcción.</p>
+  <header class="topbar" id="topbar">
+    <div class="brand-group">
+      <div class="brand">
+        <span class="brand-badge">Kaboom</span>
+      </div>
+      <select id="board-select" class="board-select" aria-label="Selector de tablero" hidden></select>
+    </div>
+
+    <div class="kpi-strip">
+      <div class="kpi-pill">
+        <span class="led" id="api-led"></span>
+        API <strong id="api-status">...</strong>
+      </div>
+      <div class="kpi-pill">WIP <strong id="kpi-wip">--</strong></div>
+      <div class="kpi-pill">HECHO <strong id="kpi-done">--</strong></div>
+    </div>
+
+    <div class="actions-group">
+
+      <div class="search-box">
+        <input type="text" id="search-input" placeholder="Filtrar..." aria-label="Buscar tarjetas" />
+        <span class="kbd">/</span>
+      </div>
+      <button class="btn" id="open-metrics-btn" title="Ver métricas del tablero"><span class="material-symbols-outlined" aria-hidden="true">monitoring</span> Métricas</button>
+      <button class="btn" id="open-activity-btn" title="Ver historial de actividad y movimientos"><span class="material-symbols-outlined" aria-hidden="true">history</span> Actividad</button>
+      <button class="btn" id="theme-toggle" title="Cambiar entre modo oscuro y piedra mate"><span class="material-symbols-outlined" aria-hidden="true">dark_mode</span> Tema</button>
+      <button class="btn btn-primary" id="open-modal-btn" title="Nueva tarjeta (N)" hidden>+ Nueva</button>
+      <span class="kpi-pill" id="user-badge" hidden></span>
+      <button class="btn" id="logout-btn" title="Cerrar sesión" hidden>Salir</button>
+    </div>
+  </header>
+
+  <main class="board-wrapper" id="board-view">
+    <section class="empty-state">
+      <h2>Tablero Kanban</h2>
+      <p>Inicializando espacio de trabajo…</p>
+    </section>
+  </main>
+
+  <div class="toast-container" id="toast-container"></div>
+  <script type="module" src="./js/app.js?v=9"></script>
+  <script type="module" src="./js/metrics.js"></script>
+  <script type="module" src="./js/activity.js"></script>
 </body>
 </html>

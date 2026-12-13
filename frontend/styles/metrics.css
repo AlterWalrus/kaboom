@@ -1,0 +1,206 @@
+/* Metrics modal — consumes design tokens (docs/frontend-design.md §2). */
+
+.metrics-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1000;
+}
+
+.metrics-modal {
+  background: var(--bg-surface);
+  color: var(--text-high);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  width: 100%;
+  max-width: 780px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow-drag), var(--card-highlight);
+}
+
+.metrics-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.metrics-header h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.metrics-close {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 1.4rem;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-sm);
+}
+
+.metrics-close:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-high);
+}
+
+.metrics-body {
+  padding: 1.25rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.metrics-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 0.75rem;
+}
+
+.metrics-kpi-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  box-shadow: var(--shadow-card), var(--card-highlight);
+}
+
+.metrics-kpi-label {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.metrics-kpi-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-high);
+}
+
+.metrics-section h3 {
+  margin: 0 0 0.75rem 0;
+  font-size: 0.95rem;
+  color: var(--text-mid);
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.metrics-stage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.metrics-stage-row {
+  background: var(--bg-column);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 0.9rem;
+}
+
+.metrics-stage-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.45rem;
+  gap: 0.5rem;
+}
+
+.metrics-stage-name {
+  font-weight: 600;
+}
+
+.metrics-stage-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.metrics-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-sm);
+  text-transform: uppercase;
+}
+
+.metrics-badge--ok {
+  background: color-mix(in srgb, var(--wip-ok) 18%, transparent);
+  color: var(--wip-ok);
+}
+
+.metrics-badge--warn {
+  background: color-mix(in srgb, var(--wip-warn) 20%, transparent);
+  color: var(--wip-warn);
+}
+
+.metrics-badge--danger {
+  background: color-mix(in srgb, var(--wip-full) 20%, transparent);
+  color: var(--wip-full);
+}
+
+.metrics-badge--neutral {
+  background: color-mix(in srgb, var(--text-muted) 20%, transparent);
+  color: var(--text-mid);
+}
+
+.metrics-bar-track {
+  height: 8px;
+  background: var(--bg-column);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.metrics-bar-fill {
+  height: 100%;
+  border-radius: var(--radius-sm);
+  transition: width 0.25s ease;
+}
+
+.metrics-bar-fill--ok { background: var(--wip-ok); }
+.metrics-bar-fill--warn { background: var(--wip-warn); }
+.metrics-bar-fill--danger { background: var(--wip-full); }
+.metrics-bar-fill--neutral { background: var(--text-muted); }
+
+.metrics-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.metrics-table th,
+.metrics-table td {
+  text-align: left;
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.metrics-table th {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.metrics-empty {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  margin: 0;
+}

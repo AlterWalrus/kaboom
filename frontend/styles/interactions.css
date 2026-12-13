@@ -1,0 +1,87 @@
+.column.drag-ok {
+  border-color: var(--wip-ok);
+  background: color-mix(in srgb, var(--wip-ok) 7%, var(--bg-column));
+}
+
+.column.drag-blocked {
+  border: 1.5px dashed var(--wip-full);
+  background: color-mix(in srgb, var(--wip-full) 10%, var(--bg-column));
+}
+
+.card[draggable="true"] {
+  cursor: grab;
+}
+
+.card.dragging {
+  opacity: 0.45;
+  box-shadow: var(--shadow-drag);
+  cursor: grabbing;
+}
+
+.card-top-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.quick-move {
+  opacity: 0;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-column);
+  color: var(--text-high);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: opacity 0.12s ease, background 0.12s ease;
+}
+
+.quick-move:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--brand-kaboom);
+}
+
+.card:hover .quick-move,
+.quick-move:focus-visible {
+  opacity: 1;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+.shake {
+  animation: shake 0.35s ease;
+}
+
+.cycle-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-mid);
+  background: color-mix(in srgb, var(--text-muted) 12%, transparent);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.cycle-pill.aging-warn {
+  color: var(--wip-warn);
+  background: color-mix(in srgb, var(--wip-warn) 14%, transparent);
+}
+
+.cycle-pill.aging-crit {
+  color: var(--wip-full);
+  background: color-mix(in srgb, var(--wip-full) 15%, transparent);
+}
+
+.wip-badge.editable {
+  cursor: pointer;
+}
+
+.wip-badge.editable:hover {
+  filter: brightness(1.15);
+}

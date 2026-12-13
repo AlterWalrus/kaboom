@@ -1,0 +1,399 @@
+import { api, getToken, setToken } from "./api.js";
+import { renderAuth } from "./auth.js";
+import { renderBoardView } from "./board.js";
+import { createBoardModal } from "./board-modal.js";
+import { createFiltersBar } from "./filters.js";
+import { createTaskDrawer } from "./task-drawer.js";
+import { createTaskModal } from "./task-modal.js";
+import { initTheme } from "./theme.js";
+import { showToast } from "./toast.js";
+import { createWipModal } from "./wip-modal.js";
+import { buildStageEntryMap, computeBoardKpis } from "./wip.js";
+
+const state = {
+  boards: [],
+  priorities: [],
+  users: [],
+  currentBoard: null,
+  stageEntryMap: new Map(),
+  collapsedIds: new Set(),
+  searchQuery: "",
+  user: null,
+};
+
+const topbar = document.getElementById("topbar");
+const boardView = document.getElementById("board-view");
+const boardSelect = document.getElementById("board-select");
+const openModalBtn = document.getElementById("open-modal-btn");
+const searchInput = document.getElementById("search-input");
+const kpiWip = document.getElementById("kpi-wip");
+const kpiDone = document.getElementById("kpi-done");
+const userBadge = document.getElementById("user-badge");
+const logoutBtn = document.getElementById("logout-btn");
+
+const taskModal = createTaskModal(handleCreateTask);
+const boardModal = createBoardModal(handleCreateBoard);
+const wipModal = createWipModal(handleSaveWip);
+const taskDrawer = createTaskDrawer({
+  onSave: handleSaveTask,
+  onDelete: handleDeleteTask,
+});
+const filtersBar = createFiltersBar({
+  onChange: drawCurrentBoard,
+});
+
+async function checkApiStatus() {
+  const led = document.getElementById("api-led");
+  const label = document.getElementById("api-status");
+  try {
+    await api.health();
+    led.className = "led ok";
+    label.textContent = "EN LÍNEA";
+  } catch {
+    led.className = "led full";
+    label.textContent = "SIN CONEXIÓN";
+  }
+}
+
+function drawCurrentBoard() {
+  if (!state.currentBoard) return;
+  const kpis = computeBoardKpis(state.currentBoard);
+  kpiWip.textContent = kpis.wipText;
+  kpiDone.textContent = kpis.doneText;
+
+  const visibleBoard = filtersBar.filterBoard(state.currentBoard);
+
+  renderBoardView(boardView, visibleBoard, state.collapsedIds, state.searchQuery, state.stageEntryMap, {
+    onToggleCollapse: (stageId) => {
+      if (state.collapsedIds.has(stageId)) {
+        state.collapsedIds.delete(stageId);
+      } else {
+        state.collapsedIds.add(stageId);
+      }
+      drawCurrentBoard();
+    },
+    onMoveTask: handleMoveTask,
+    onOpenCreate: (stageId) => openCreateModal(stageId),
+    onSelectTask: openTaskDrawer,
+    onEditWip: (stage) => wipModal.open(stage),
+  });
+}
+
+async function refreshCurrentBoard(boardId = state.currentBoard?.id) {
+  if (!boardId) return;
+  const [board, movements] = await Promise.all([
+    api.getBoard(boardId),
+    api.listBoardMovements(boardId),
+  ]);
+  state.currentBoard = board;
+  state.stageEntryMap = buildStageEntryMap(movements, board.tasks);
+  filtersBar.setOptions({
+    priorities: state.priorities,
+    users: state.users,
+    labels: board.labels || [],
+  });
+  filtersBar.setVisible(true);
+  drawCurrentBoard();
+}
+
+async function handleSaveWip(stageId, wipLimit) {
+  try {
+    await api.updateStage(stageId, { wip_limit: wipLimit });
+    await refreshCurrentBoard();
+    showToast("Límite WIP actualizado", wipLimit === 0 ? "Columna sin límite." : `Nuevo límite: ${wipLimit}.`, "success");
+    return true;
+  } catch (err) {
+    if (err.status === 409) {
+      showToast("No se puede bajar el límite (409)", err.message);
+      return false;
+    }
+    handleApiError(err, "Error al actualizar límite WIP");
+    return false;
+  }
+}
+
+function openTaskDrawer(task) {
+  if (!state.currentBoard) return;
+  taskDrawer.open({
+    task,
+    stages: state.currentBoard.stages || [],
+    priorities: state.priorities,
+    users: state.users,
+    labels: state.currentBoard.labels || [],
+    movementsPromise: api.listTaskMovements(task.id),
+  });
+}
+
+async function handleSaveTask(task, form) {
+  try {
+    if (form.targetStageId !== task.stage_id) {
+      await api.moveTask(task.id, form.targetStageId);
+    }
+    await api.updateTask(task.id, {
+      title: form.title,
+      description: form.description,
+      priority_id: form.priority_id,
+      assignee_id: form.assignee_id,
+    });
+    if ((state.currentBoard?.labels || []).length > 0) {
+      await api.replaceTaskLabels(task.id, form.label_ids);
+    }
+    await refreshCurrentBoard();
+    showToast("Tarjeta actualizada", `#${task.id} guardada.`, "success");
+    return true;
+  } catch (err) {
+    if (err.status === 409) {
+      const stage = (state.currentBoard?.stages || []).find((s) => s.id === form.targetStageId);
+      showToast("Límite WIP alcanzado (409)", `La columna "${stage?.stage_name || "destino"}" está llena.`);
+      return false;
+    }
+    handleApiError(err, "Error al guardar tarjeta");
+    return false;
+  }
+}
+
+async function handleDeleteTask(taskId) {
+  try {
+    await api.deleteTask(taskId);
+    await refreshCurrentBoard();
+    showToast("Tarjeta eliminada", `#${taskId} archivada del tablero.`, "success");
+    return true;
+  } catch (err) {
+    handleApiError(err, "Error al eliminar tarjeta");
+    return false;
+  }
+}
+
+function openCreateModal(defaultStageId) {
+  if (!state.currentBoard) return;
+  taskModal.open({
+    stages: state.currentBoard.stages || [],
+    priorities: state.priorities,
+    labels: state.currentBoard.labels || [],
+    defaultStageId,
+  });
+}
+
+async function handleCreateTask(stageId, payload) {
+  try {
+    const created = await api.createTask(stageId, payload);
+    await refreshCurrentBoard();
+    showToast("Tarjeta creada", `#${created.id} añadida al tablero.`, "success");
+    return true;
+  } catch (err) {
+    if (err.status === 409) {
+      const stage = (state.currentBoard?.stages || []).find((s) => s.id === stageId);
+      const stageName = stage ? stage.stage_name : "destino";
+      showToast("Límite WIP alcanzado (409)", `No se pueden crear más tarjetas en "${stageName}".`);
+      return false;
+    }
+    handleApiError(err, "Error al crear tarjeta");
+    return false;
+  }
+}
+
+async function handleCreateBoard(name, description) {
+  try {
+    const created = await api.createBoard(name, description);
+    await loadWorkspace();
+    showToast("Tablero creado", `"${created.board_name}" está listo.`, "success");
+    return true;
+  } catch (err) {
+    handleApiError(err, "Error al crear tablero");
+    return false;
+  }
+}
+
+async function handleMoveTask(taskId, targetStageId) {
+  try {
+    await api.moveTask(taskId, targetStageId);
+    await refreshCurrentBoard();
+  } catch (err) {
+    if (err.status === 409) {
+      const stage = (state.currentBoard?.stages || []).find((s) => s.id === targetStageId);
+      const stageName = stage ? stage.stage_name : "destino";
+      const limitInfo = stage && stage.wip_limit > 0 ? ` (${stage.wip_limit}/${stage.wip_limit})` : "";
+      showToast(
+        "Límite WIP alcanzado (409)",
+        `La columna "${stageName}" ya está al máximo${limitInfo}. Completa o mueve una tarjeta antes.`
+      );
+      const cardEl = boardView.querySelector(`[data-task-id="${taskId}"]`);
+      if (cardEl) {
+        cardEl.classList.remove("shake");
+        void cardEl.offsetWidth;
+        cardEl.classList.add("shake");
+      }
+      return;
+    }
+    handleApiError(err, "Error al mover tarjeta");
+  }
+}
+
+function handleApiError(err, fallbackTitle) {
+  if (err.status === 401) {
+    boot("Tu sesión ha expirado. Vuelve a iniciar sesión.");
+    return;
+  }
+  showToast(fallbackTitle, err.message);
+}
+
+async function selectBoard(boardId) {
+  try {
+    state.collapsedIds.clear();
+    filtersBar.reset();
+    await refreshCurrentBoard(boardId);
+  } catch (err) {
+    handleApiError(err, "Error al cargar tablero");
+  }
+}
+
+async function loadWorkspace() {
+  try {
+    const [boards, priorities, users] = await Promise.all([
+      api.listBoards(),
+      api.listPriorities(),
+      api.listUsers(),
+    ]);
+    state.boards = boards;
+    state.priorities = priorities;
+    state.users = users;
+    boardSelect.replaceChildren();
+
+    if (state.boards.length === 0) {
+      boardSelect.hidden = true;
+      openModalBtn.hidden = true;
+      filtersBar.setVisible(false);
+      boardView.replaceChildren();
+      const empty = document.createElement("section");
+      empty.className = "empty-state";
+      const h2 = document.createElement("h2");
+      h2.textContent = "Sin tableros";
+      const p = document.createElement("p");
+      p.textContent = "No hay tableros disponibles todavía. Crea el primero para empezar.";
+      const createBtn = document.createElement("button");
+      createBtn.type = "button";
+      createBtn.className = "btn btn-primary";
+      createBtn.textContent = "＋ Crear tablero";
+      createBtn.addEventListener("click", () => boardModal.open());
+      empty.append(h2, p, createBtn);
+      boardView.appendChild(empty);
+      return;
+    }
+
+    state.boards.forEach((b) => {
+      const opt = document.createElement("option");
+      opt.value = String(b.id);
+      opt.textContent = b.board_name;
+      boardSelect.appendChild(opt);
+    });
+
+    const newBoardOpt = document.createElement("option");
+    newBoardOpt.value = "__new__";
+    newBoardOpt.textContent = "＋ Nuevo tablero";
+    boardSelect.appendChild(newBoardOpt);
+
+    boardSelect.hidden = false;
+    openModalBtn.hidden = false;
+    await selectBoard(state.boards[0].id);
+  } catch (err) {
+    handleApiError(err, "Error de API");
+  }
+}
+
+function showAuthView(notice) {
+  boardSelect.hidden = true;
+  openModalBtn.hidden = true;
+  userBadge.hidden = true;
+  logoutBtn.hidden = true;
+  filtersBar.setVisible(false);
+  kpiWip.textContent = "--";
+  kpiDone.textContent = "--";
+  topbar.hidden = true;
+  renderAuth(boardView, enterWorkspace, notice);
+}
+
+function enterWorkspace(user) {
+  state.user = user;
+  if (user) {
+    userBadge.textContent = user.user_name;
+    userBadge.hidden = false;
+    logoutBtn.hidden = false;
+  }
+  topbar.hidden = false;
+  loadWorkspace();
+}
+
+function logout() {
+  setToken("");
+  state.user = null;
+  state.currentBoard = null;
+  state.boards = [];
+  boardSelect.replaceChildren();
+  showAuthView(null);
+}
+
+async function boot(notice) {
+  if (!getToken()) {
+    showAuthView(notice);
+    return;
+  }
+  try {
+    enterWorkspace(await api.me());
+  } catch {
+    showAuthView("Tu sesión ha expirado. Vuelve a iniciar sesión.");
+  }
+}
+
+boardSelect.addEventListener("change", (e) => {
+  if (e.target.value === "__new__") {
+    boardSelect.value = String(state.currentBoard?.id ?? "");
+    boardModal.open();
+    return;
+  }
+  selectBoard(Number(e.target.value));
+});
+logoutBtn.addEventListener("click", logout);
+openModalBtn.addEventListener("click", () => {
+  const firstStage = [...(state.currentBoard?.stages || [])].sort((a, b) => a.position - b.position)[0];
+  openCreateModal(firstStage?.id);
+});
+
+searchInput.addEventListener("input", (e) => {
+  state.searchQuery = e.target.value;
+  drawCurrentBoard();
+});
+
+document.addEventListener("keydown", (e) => {
+  const tag = document.activeElement?.tagName;
+  const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+  if (e.key === "Escape") {
+    if (document.activeElement === searchInput && searchInput.value) {
+      searchInput.value = "";
+      state.searchQuery = "";
+      drawCurrentBoard();
+    } else if (document.activeElement === searchInput) {
+      searchInput.blur();
+    }
+    taskModal.close();
+    boardModal.close();
+    taskDrawer.close();
+    wipModal.close();
+  } else if (!typing && e.key === "/") {
+    e.preventDefault();
+    searchInput.focus();
+  } else if (!typing && e.key.toLowerCase() === "n" && state.currentBoard) {
+    e.preventDefault();
+    const firstStage = [...(state.currentBoard.stages || [])].sort((a, b) => a.position - b.position)[0];
+    openCreateModal(firstStage?.id);
+  }
+});
+
+initTheme(document.getElementById("theme-toggle"));
+checkApiStatus();
+boot();
+
+setInterval(() => {
+  if (state.currentBoard && !boardView.querySelector(".dragging")) {
+    drawCurrentBoard();
+  }
+}, 60000);

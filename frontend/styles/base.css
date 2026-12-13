@@ -1,0 +1,254 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Material Symbols (Google Material Icons) sizing & alignment. The CDN sets a
+   24px default; the UI is compact, so reset it and let contexts override. */
+.material-symbols-outlined {
+  font-size: 16px;
+  line-height: 1;
+  vertical-align: -0.18em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand-kaboom);
+  outline-offset: 2px;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  background-image: var(--dot-grid);
+  background-size: 16px 16px;
+  background-attachment: fixed;
+  color: var(--text-high);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+}
+
+.topbar {
+  height: 56px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.brand-group,
+.kpi-strip,
+.actions-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.brand-badge {
+  width: auto;
+  padding: 4px 10px;
+  white-space: nowrap;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--brand-kaboom) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-kaboom) 48%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kpi-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-column);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.kpi-pill strong {
+  color: var(--text-high);
+  font-weight: 700;
+}
+
+.led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.led.ok { background: var(--wip-ok); box-shadow: 0 0 6px var(--wip-ok); }
+.led.warn { background: var(--wip-warn); box-shadow: 0 0 6px var(--wip-warn); }
+.led.full { background: var(--wip-full); box-shadow: 0 0 8px var(--wip-full); }
+
+.btn {
+  border: 1px solid var(--border-card);
+  background: var(--bg-card);
+  color: var(--text-high);
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow: var(--shadow-card), var(--card-highlight);
+  transition: background 0.12s ease, transform 0.08s ease;
+}
+
+.btn:hover { background: var(--bg-card-hover); }
+.btn:active { transform: translateY(1px); box-shadow: none; }
+
+.btn-primary {
+  background: var(--brand-kaboom);
+  border-color: var(--brand-kaboom);
+  color: #ffffff;
+}
+
+.btn-primary:hover {
+  background: var(--brand-kaboom-hover);
+  border-color: var(--brand-kaboom-hover);
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-column);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 5px 9px;
+  width: 190px;
+}
+
+.search-box input {
+  border: none;
+  background: transparent;
+  color: var(--text-high);
+  font-size: 12.5px;
+  width: 100%;
+  outline: none;
+}
+
+.search-box input::placeholder {
+  color: var(--text-muted);
+}
+
+.kbd {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.board-wrapper {
+  flex: 1;
+  padding: 16px 18px 24px;
+  overflow-x: auto;
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.empty-state {
+  margin: 48px auto;
+  max-width: 460px;
+  width: 100%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card), var(--card-highlight);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.empty-state h2 {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.empty-state p {
+  font-size: 13.5px;
+  color: var(--text-mid);
+  line-height: 1.5;
+}
+
+.toast-container {
+  position: fixed;
+  bottom: 18px;
+  right: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 60;
+  max-width: 380px;
+}
+
+.toast {
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-left: 4px solid var(--wip-full);
+  border-radius: var(--radius-md);
+  padding: 11px 13px;
+  box-shadow: var(--shadow-drag);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.toast.success { border-left-color: var(--wip-ok); }
+
+.toast-title {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 12px;
+  margin-bottom: 3px;
+}
+
+/* Inline error box used by forms (auth and board creation). */
+.form-error {
+  border: 1px solid var(--border-subtle);
+  border-left: 4px solid var(--wip-full);
+  background: var(--bg-column);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-mid);
+}

@@ -315,3 +315,9 @@
 .empty-state .add-column {
   align-self: stretch;
 }
+
+.card-assignee {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}

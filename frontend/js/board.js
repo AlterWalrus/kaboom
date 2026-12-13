@@ -142,7 +142,7 @@ function buildAddColumnButton(onCreateStage) {
 }
 
 export function renderBoardView(container, board, collapsedIds, searchQuery, stageEntryMap, callbacks) {
-  const { onToggleCollapse, onMoveTask, onOpenCreate, onSelectTask, onEditWip, onCreateStage, onDeleteStage, onMoveStage } =
+  const { onToggleCollapse, onMoveTask, onOpenCreate, onSelectTask, onEditWip, onCreateStage, onDeleteStage, onMoveStage, getUserEmail } =
     callbacks;
   container.replaceChildren();
   const query = (searchQuery || "").trim().toLowerCase();
@@ -197,6 +197,7 @@ export function renderBoardView(container, board, collapsedIds, searchQuery, sta
           isActiveStage,
           enteredAt: stageEntryMap?.get(task.id),
           nextStage,
+          assigneeEmail: getUserEmail?.(task.assignee?.id),
           onMove: onMoveTask,
           onSelect: onSelectTask,
           onDragStart: (t) => { draggedTask = t; },

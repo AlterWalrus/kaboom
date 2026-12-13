@@ -101,6 +101,7 @@ function drawCurrentBoard() {
     onCreateStage: boardAdmin.openStageModal,
     onDeleteStage: boardAdmin.deleteStage,
     onMoveStage: boardAdmin.moveStage,
+    getUserEmail: (userId) => state.users.find((u) => u.id === userId)?.email,
   });
 }
 

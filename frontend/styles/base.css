@@ -252,3 +252,8 @@ body {
   line-height: 1.4;
   color: var(--text-mid);
 }
+
+.brand-group .icon-btn {
+  width: 28px;
+  height: 28px;
+}

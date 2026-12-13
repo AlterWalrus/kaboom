@@ -84,3 +84,9 @@
   background: color-mix(in srgb, var(--brand-kaboom) 16%, transparent);
   color: var(--text-high);
 }
+
+.confirm-message {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-mid);
+}

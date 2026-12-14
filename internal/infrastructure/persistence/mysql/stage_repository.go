@@ -41,27 +41,25 @@ type rowScanner interface {
 	Scan(dest ...any) error
 }
 
-// BoardExists reports whether a live board exists.
-func (r *BoardRepository) BoardExists(ctx context.Context, boardID int64) (bool, error) {
-	var found int
-	err := r.db.QueryRowContext(ctx,
-		"SELECT 1 FROM board WHERE id = ? AND deleted_at IS NULL", boardID).Scan(&found)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("check board %d: %w", boardID, err)
-	}
-	return true, nil
+// StageRepository is the MySQL implementation of board.StageRepository.
+type StageRepository struct {
+	db *sql.DB
+}
+
+var _ board.StageRepository = (*StageRepository)(nil)
+
+// NewStageRepository builds the repository around the connection pool.
+func NewStageRepository(db *sql.DB) *StageRepository {
+	return &StageRepository{db: db}
 }
 
 // ListStages returns the board's stages in workflow order.
-func (r *BoardRepository) ListStages(ctx context.Context, boardID int64) ([]board.StageView, error) {
+func (r *StageRepository) ListStages(ctx context.Context, boardID int64) ([]board.StageView, error) {
 	return listStages(ctx, r.db, boardID)
 }
 
 // FindStage returns one stage with its live task count.
-func (r *BoardRepository) FindStage(ctx context.Context, stageID int64) (board.StageView, error) {
+func (r *StageRepository) FindStage(ctx context.Context, stageID int64) (board.StageView, error) {
 	view, err := scanStageView(r.db.QueryRowContext(ctx, findStageQuery, stageID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return board.StageView{}, board.ErrStageNotFound
@@ -73,7 +71,7 @@ func (r *BoardRepository) FindStage(ctx context.Context, stageID int64) (board.S
 }
 
 // CreateStage appends a stage at the end of the workflow.
-func (r *BoardRepository) CreateStage(ctx context.Context, stage board.Stage, userID int64) (board.StageView, error) {
+func (r *StageRepository) CreateStage(ctx context.Context, stage board.Stage, userID int64) (board.StageView, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return board.StageView{}, fmt.Errorf("begin create stage: %w", err)
@@ -123,7 +121,7 @@ func (r *BoardRepository) CreateStage(ctx context.Context, stage board.Stage, us
 }
 
 // UpdateStage persists the stage name and WIP limit.
-func (r *BoardRepository) UpdateStage(ctx context.Context, stage board.Stage, userID int64) (board.StageView, error) {
+func (r *StageRepository) UpdateStage(ctx context.Context, stage board.Stage, userID int64) (board.StageView, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return board.StageView{}, fmt.Errorf("begin update stage: %w", err)
@@ -169,7 +167,7 @@ WHERE s.id = ?`, stage.Name, int(stage.WipLimit), stage.ID)
 
 // DeleteStage removes a stage that no task or movement references, then keeps
 // the remaining positions dense.
-func (r *BoardRepository) DeleteStage(ctx context.Context, stageID int64, userID int64) error {
+func (r *StageRepository) DeleteStage(ctx context.Context, stageID int64, userID int64) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin delete stage: %w", err)
@@ -247,7 +245,7 @@ WHERE s.id = ?`, stageID).Scan(&boardID, &stageName)
 }
 
 // ReorderStages rewrites positions to match the given order.
-func (r *BoardRepository) ReorderStages(ctx context.Context, boardID int64, stageIDsInOrder []int64) ([]board.StageView, error) {
+func (r *StageRepository) ReorderStages(ctx context.Context, boardID int64, stageIDsInOrder []int64) ([]board.StageView, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin reorder stages: %w", err)

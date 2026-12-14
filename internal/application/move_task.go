@@ -8,11 +8,11 @@ import (
 
 // MoveTask changes a task's stage, or reorders it inside its current stage.
 type MoveTask struct {
-	boards board.Repository
+	boards board.TaskRepository
 }
 
 // NewMoveTask wires the use case to its repository.
-func NewMoveTask(boards board.Repository) *MoveTask {
+func NewMoveTask(boards board.TaskRepository) *MoveTask {
 	return &MoveTask{boards: boards}
 }
 
@@ -26,8 +26,9 @@ type MoveTaskInput struct {
 	UserID   int64
 }
 
-// Execute delegates the WIP check and the renumbering to the repository, which
-// runs them inside one transaction.
+// Execute delegates to the repository, which reads the locked snapshot, asks the
+// board.PlanMove domain service for the decision and persists the plan inside
+// one transaction.
 func (uc *MoveTask) Execute(ctx context.Context, in MoveTaskInput) (board.Task, error) {
 	return uc.boards.MoveTask(ctx, in.TaskID, in.StageID, in.Position, in.UserID)
 }

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"kanban-dashboard/internal/domain/board"
+	"kanban-dashboard/internal/domain/user"
 )
 
 // ErrInvalidToken reports a token that is malformed, not signed with the
@@ -42,7 +42,7 @@ type jwtPayload struct {
 }
 
 // GenerateToken creates a signed JWT valid for 24 hours for the given user.
-func (s *TokenService) GenerateToken(u board.User) (string, error) {
+func (s *TokenService) GenerateToken(u user.User) (string, error) {
 	now := time.Now().UTC()
 	iat := now.Unix()
 	exp := iat + 86400 // 24 hours

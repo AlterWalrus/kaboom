@@ -9,11 +9,11 @@ import (
 // ListBoardMovements returns every stage change recorded for the board's live
 // tasks, newest first.
 type ListBoardMovements struct {
-	boards board.Repository
+	boards board.HistoryRepository
 }
 
 // NewListBoardMovements wires the use case to its repository.
-func NewListBoardMovements(boards board.Repository) *ListBoardMovements {
+func NewListBoardMovements(boards board.HistoryRepository) *ListBoardMovements {
 	return &ListBoardMovements{boards: boards}
 }
 

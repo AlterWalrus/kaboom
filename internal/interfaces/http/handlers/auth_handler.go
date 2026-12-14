@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	"kanban-dashboard/internal/application"
-	"kanban-dashboard/internal/domain/board"
+	"kanban-dashboard/internal/domain/user"
 )
 
 var userNameRegex = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
@@ -126,8 +126,8 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request) {
 
 // Me handles GET /auth/me.
 func (h *Auth) Me(w http.ResponseWriter, r *http.Request) {
-	user, err := h.getCurrentUser.Execute(r.Context())
-	if errors.Is(err, application.ErrUnauthenticated) || errors.Is(err, board.ErrUserNotFound) {
+	current, err := h.getCurrentUser.Execute(r.Context())
+	if errors.Is(err, application.ErrUnauthenticated) || errors.Is(err, user.ErrUserNotFound) {
 		RespondError(w, http.StatusUnauthorized, CodeInvalidToken, nil)
 		return
 	}
@@ -136,7 +136,7 @@ func (h *Auth) Me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	respondJSON(w, http.StatusOK, newUserResponse(user))
+	respondJSON(w, http.StatusOK, newUserResponse(current))
 }
 
 func validateUserName(w http.ResponseWriter, userName string) bool {

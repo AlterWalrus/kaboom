@@ -8,11 +8,11 @@ import (
 
 // CreateLabel adds a label to a board.
 type CreateLabel struct {
-	boards board.Repository
+	boards board.LabelRepository
 }
 
 // NewCreateLabel wires the use case to its repository.
-func NewCreateLabel(boards board.Repository) *CreateLabel {
+func NewCreateLabel(boards board.LabelRepository) *CreateLabel {
 	return &CreateLabel{boards: boards}
 }
 

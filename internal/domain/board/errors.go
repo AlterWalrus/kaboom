@@ -7,16 +7,12 @@ import (
 
 // Sentinels the application layer maps onto HTTP 404 responses.
 var (
-	ErrBoardNotFound      = errors.New("board not found")
-	ErrStageNotFound      = errors.New("stage not found")
-	ErrTaskNotFound       = errors.New("task not found")
-	ErrPriorityNotFound   = errors.New("priority not found")
-	ErrUserNotFound       = errors.New("user not found")
-	ErrLabelNotFound      = errors.New("label not found")
-	ErrLabelNameTaken     = errors.New("label name taken")
-	ErrUserNameTaken      = errors.New("user name taken")
-	ErrEmailTaken         = errors.New("email taken")
-	ErrInvalidCredentials = errors.New("invalid credentials")
+	ErrBoardNotFound    = errors.New("board not found")
+	ErrStageNotFound    = errors.New("stage not found")
+	ErrTaskNotFound     = errors.New("task not found")
+	ErrPriorityNotFound = errors.New("priority not found")
+	ErrLabelNotFound    = errors.New("label not found")
+	ErrLabelNameTaken   = errors.New("label name taken")
 )
 
 // StageInUseError reports why a stage cannot be deleted: deleting it would
@@ -82,32 +78,6 @@ type InvalidStageOrderError struct {
 
 func (e *InvalidStageOrderError) Error() string {
 	return "invalid stage order: " + e.Reason
-}
-
-// UserNameTakenError reports that a username is already registered.
-type UserNameTakenError struct {
-	UserName string
-}
-
-func (e *UserNameTakenError) Error() string {
-	return fmt.Sprintf("user name %q is already taken", e.UserName)
-}
-
-func (e *UserNameTakenError) Is(target error) bool {
-	return target == ErrUserNameTaken
-}
-
-// EmailTakenError reports that an email is already registered.
-type EmailTakenError struct {
-	Email string
-}
-
-func (e *EmailTakenError) Error() string {
-	return fmt.Sprintf("email %q is already taken", e.Email)
-}
-
-func (e *EmailTakenError) Is(target error) bool {
-	return target == ErrEmailTaken
 }
 
 // LabelNameTakenError reports that a label name is already used on the board.

@@ -8,14 +8,15 @@ import (
 	"strings"
 
 	"kanban-dashboard/internal/domain/board"
+	"kanban-dashboard/internal/domain/user"
 )
 
-// BoardRepository is the MySQL implementation of board.Repository.
+// BoardRepository is the MySQL implementation of board.BoardRepository.
 type BoardRepository struct {
 	db *sql.DB
 }
 
-var _ board.Repository = (*BoardRepository)(nil)
+var _ board.BoardRepository = (*BoardRepository)(nil)
 
 // NewBoardRepository builds the repository around the connection pool.
 func NewBoardRepository(db *sql.DB) *BoardRepository {
@@ -269,6 +270,20 @@ func (r *BoardRepository) DeleteBoard(ctx context.Context, boardID int64) error 
 	return nil
 }
 
+// BoardExists reports whether a live board exists.
+func (r *BoardRepository) BoardExists(ctx context.Context, boardID int64) (bool, error) {
+	var found int
+	err := r.db.QueryRowContext(ctx,
+		"SELECT 1 FROM board WHERE id = ? AND deleted_at IS NULL", boardID).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("check board %d: %w", boardID, err)
+	}
+	return true, nil
+}
+
 // findBoard reads one live board row.
 func findBoard(ctx context.Context, q querier, boardID int64) (board.Board, error) {
 	var b board.Board
@@ -351,7 +366,7 @@ func scanTask(scanner rowScanner) (board.Task, error) {
 	}
 
 	if assigneeID.Valid {
-		task.Assignee = &board.Assignee{ID: assigneeID.Int64, Name: assigneeName.String}
+		task.Assignee = &user.Assignee{ID: assigneeID.Int64, Name: assigneeName.String}
 	}
 
 	// A nil slice would encode as JSON null; the contract promises [].

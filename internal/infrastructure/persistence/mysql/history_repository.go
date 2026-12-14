@@ -56,9 +56,21 @@ const insertActionSQL = `
 INSERT INTO action_log (board_id, task_id, user_id, action_type, payload)
 VALUES (?, ?, ?, ?, ?)`
 
+// HistoryRepository is the MySQL implementation of board.HistoryRepository.
+type HistoryRepository struct {
+	db *sql.DB
+}
+
+var _ board.HistoryRepository = (*HistoryRepository)(nil)
+
+// NewHistoryRepository builds the repository around the connection pool.
+func NewHistoryRepository(db *sql.DB) *HistoryRepository {
+	return &HistoryRepository{db: db}
+}
+
 // ListMovements returns every stage change of the board's live tasks, newest
 // first.
-func (r *BoardRepository) ListMovements(ctx context.Context, boardID int64) ([]board.Movement, error) {
+func (r *HistoryRepository) ListMovements(ctx context.Context, boardID int64) ([]board.Movement, error) {
 	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, fmt.Errorf("begin read movements of board %d: %w", boardID, err)
@@ -81,7 +93,7 @@ func (r *BoardRepository) ListMovements(ctx context.Context, boardID int64) ([]b
 }
 
 // ListTaskMovements returns the stage changes of one live task, newest first.
-func (r *BoardRepository) ListTaskMovements(ctx context.Context, taskID int64) ([]board.Movement, error) {
+func (r *HistoryRepository) ListTaskMovements(ctx context.Context, taskID int64) ([]board.Movement, error) {
 	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, fmt.Errorf("begin read movements of task %d: %w", taskID, err)
@@ -104,7 +116,7 @@ func (r *BoardRepository) ListTaskMovements(ctx context.Context, taskID int64) (
 }
 
 // ListActivity returns the board's action log, newest first.
-func (r *BoardRepository) ListActivity(ctx context.Context, boardID int64) ([]board.Activity, error) {
+func (r *HistoryRepository) ListActivity(ctx context.Context, boardID int64) ([]board.Activity, error) {
 	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, fmt.Errorf("begin read activity of board %d: %w", boardID, err)

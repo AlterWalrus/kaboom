@@ -8,11 +8,11 @@ import (
 
 // DeleteBoard soft deletes a board and everything reachable through it.
 type DeleteBoard struct {
-	boards board.Repository
+	boards board.BoardRepository
 }
 
 // NewDeleteBoard wires the use case to its repository.
-func NewDeleteBoard(boards board.Repository) *DeleteBoard {
+func NewDeleteBoard(boards board.BoardRepository) *DeleteBoard {
 	return &DeleteBoard{boards: boards}
 }
 

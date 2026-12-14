@@ -8,11 +8,11 @@ import (
 
 // UpdateBoard edits the name and the description of a board.
 type UpdateBoard struct {
-	boards board.Repository
+	boards board.BoardRepository
 }
 
 // NewUpdateBoard wires the use case to its repository.
-func NewUpdateBoard(boards board.Repository) *UpdateBoard {
+func NewUpdateBoard(boards board.BoardRepository) *UpdateBoard {
 	return &UpdateBoard{boards: boards}
 }
 

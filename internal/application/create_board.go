@@ -9,11 +9,11 @@ import (
 // CreateBoard creates an empty board. Stages are created afterwards by the
 // frontend, so a new board has nothing to show yet.
 type CreateBoard struct {
-	boards board.Repository
+	boards board.BoardRepository
 }
 
 // NewCreateBoard wires the use case to its repository.
-func NewCreateBoard(boards board.Repository) *CreateBoard {
+func NewCreateBoard(boards board.BoardRepository) *CreateBoard {
 	return &CreateBoard{boards: boards}
 }
 

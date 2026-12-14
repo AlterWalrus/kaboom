@@ -42,56 +42,64 @@ func run() error {
 	log.Print("mysql connection ready")
 
 	// Composition root: implementations are chosen here, never inside the
-	// inner layers.
-	boardRepository := mysql.NewBoardRepository(db)
+	// inner layers. Each use case receives only the repository contracts it
+	// actually uses.
+	boardRepo := mysql.NewBoardRepository(db)
+	stageRepo := mysql.NewStageRepository(db)
+	taskRepo := mysql.NewTaskRepository(db)
+	labelRepo := mysql.NewLabelRepository(db)
+	userRepo := mysql.NewUserRepository(db)
+	priorityRepo := mysql.NewPriorityRepository(db)
+	historyRepo := mysql.NewHistoryRepository(db)
+	metricsRepo := mysql.NewMetricsRepository(db)
 
 	boards := handlers.NewBoards(
-		application.NewListBoards(boardRepository),
-		application.NewGetBoard(boardRepository),
-		application.NewCreateBoard(boardRepository),
-		application.NewUpdateBoard(boardRepository),
-		application.NewDeleteBoard(boardRepository),
+		application.NewListBoards(boardRepo),
+		application.NewGetBoard(boardRepo),
+		application.NewCreateBoard(boardRepo),
+		application.NewUpdateBoard(boardRepo),
+		application.NewDeleteBoard(boardRepo),
 	)
 	stages := handlers.NewStages(
-		application.NewCreateStage(boardRepository),
-		application.NewUpdateStage(boardRepository),
-		application.NewDeleteStage(boardRepository),
-		application.NewReorderStages(boardRepository),
+		application.NewCreateStage(stageRepo),
+		application.NewUpdateStage(stageRepo),
+		application.NewDeleteStage(stageRepo),
+		application.NewReorderStages(boardRepo, stageRepo),
 	)
 	tasks := handlers.NewTasks(
-		application.NewCreateTask(boardRepository),
-		application.NewGetTask(boardRepository),
-		application.NewUpdateTask(boardRepository),
-		application.NewMoveTask(boardRepository),
-		application.NewReplaceTaskLabels(boardRepository),
-		application.NewDeleteTask(boardRepository),
+		application.NewCreateTask(stageRepo, taskRepo, priorityRepo, userRepo),
+		application.NewGetTask(taskRepo),
+		application.NewUpdateTask(taskRepo, priorityRepo, userRepo),
+		application.NewMoveTask(taskRepo),
+		application.NewReplaceTaskLabels(taskRepo),
+		application.NewDeleteTask(taskRepo),
 	)
 	history := handlers.NewHistory(
-		application.NewListBoardMovements(boardRepository),
-		application.NewListTaskMovements(boardRepository),
-		application.NewListActivity(boardRepository),
+		application.NewListBoardMovements(historyRepo),
+		application.NewListTaskMovements(historyRepo),
+		application.NewListActivity(historyRepo),
 	)
 	metrics := handlers.NewMetrics(
-		application.NewGetMetrics(boardRepository),
+		application.NewGetMetrics(metricsRepo),
 	)
 	priorities := handlers.NewPriorities(
-		application.NewListPriorities(boardRepository),
+		application.NewListPriorities(priorityRepo),
 	)
 	users := handlers.NewUsers(
-		application.NewListUsers(boardRepository),
+		application.NewListUsers(userRepo),
 	)
 	tokenService := security.NewTokenService(cfg.JWTSecret)
 	hasher := security.NewBcryptHasher()
 
 	auth := handlers.NewAuth(
-		application.NewGetCurrentUser(boardRepository),
-		application.NewRegisterUser(boardRepository, tokenService, hasher),
-		application.NewLoginUser(boardRepository, tokenService, hasher),
+		application.NewGetCurrentUser(userRepo),
+		application.NewRegisterUser(userRepo, tokenService, hasher),
+		application.NewLoginUser(userRepo, tokenService, hasher),
 	)
 	labels := handlers.NewLabels(
-		application.NewCreateLabel(boardRepository),
-		application.NewUpdateLabel(boardRepository),
-		application.NewDeleteLabel(boardRepository),
+		application.NewCreateLabel(labelRepo),
+		application.NewUpdateLabel(labelRepo),
+		application.NewDeleteLabel(labelRepo),
 	)
 
 	hub := apihttp.NewHub()

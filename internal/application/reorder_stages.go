@@ -8,12 +8,14 @@ import (
 
 // ReorderStages rewrites the workflow order of a board's stages.
 type ReorderStages struct {
-	boards board.Repository
+	boards board.BoardRepository
+	stages board.StageRepository
 }
 
-// NewReorderStages wires the use case to its repository.
-func NewReorderStages(boards board.Repository) *ReorderStages {
-	return &ReorderStages{boards: boards}
+// NewReorderStages wires the use case to the two contracts it needs: the board
+// for the existence check and the stages for the reorder itself.
+func NewReorderStages(boards board.BoardRepository, stages board.StageRepository) *ReorderStages {
+	return &ReorderStages{boards: boards, stages: stages}
 }
 
 // Execute validates that stageIDs is a permutation of the board's stages and
@@ -27,7 +29,7 @@ func (uc *ReorderStages) Execute(ctx context.Context, boardID int64, stageIDs []
 		return nil, board.ErrBoardNotFound
 	}
 
-	stages, err := uc.boards.ListStages(ctx, boardID)
+	stages, err := uc.stages.ListStages(ctx, boardID)
 	if err != nil {
 		return nil, err
 	}
@@ -41,5 +43,5 @@ func (uc *ReorderStages) Execute(ctx context.Context, boardID int64, stageIDs []
 		return nil, err
 	}
 
-	return uc.boards.ReorderStages(ctx, boardID, stageIDs)
+	return uc.stages.ReorderStages(ctx, boardID, stageIDs)
 }

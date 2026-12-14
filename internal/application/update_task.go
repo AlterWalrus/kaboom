@@ -4,16 +4,23 @@ import (
 	"context"
 
 	"kanban-dashboard/internal/domain/board"
+	"kanban-dashboard/internal/domain/user"
 )
 
 // UpdateTask edits the fields of a task without changing its stage.
 type UpdateTask struct {
-	boards board.Repository
+	tasks      board.TaskRepository
+	priorities board.PriorityRepository
+	users      user.Repository
 }
 
-// NewUpdateTask wires the use case to its repository.
-func NewUpdateTask(boards board.Repository) *UpdateTask {
-	return &UpdateTask{boards: boards}
+// NewUpdateTask wires the use case to the contracts it reads and writes.
+func NewUpdateTask(
+	tasks board.TaskRepository,
+	priorities board.PriorityRepository,
+	users user.Repository,
+) *UpdateTask {
+	return &UpdateTask{tasks: tasks, priorities: priorities, users: users}
 }
 
 // UpdateTaskInput carries the fields that were present in the request. For
@@ -33,18 +40,18 @@ type UpdateTaskInput struct {
 // Execute validates the new references and applies the patch.
 func (uc *UpdateTask) Execute(ctx context.Context, in UpdateTaskInput) (board.Task, error) {
 	if in.PriorityID != nil {
-		if _, err := uc.boards.FindPriority(ctx, *in.PriorityID); err != nil {
+		if _, err := uc.priorities.FindPriority(ctx, *in.PriorityID); err != nil {
 			return board.Task{}, err
 		}
 	}
 
 	if in.AssigneeSet && in.AssigneeID != nil {
-		if _, err := uc.boards.FindAssignee(ctx, *in.AssigneeID); err != nil {
+		if _, err := uc.users.FindAssignee(ctx, *in.AssigneeID); err != nil {
 			return board.Task{}, err
 		}
 	}
 
-	return uc.boards.UpdateTask(ctx, in.TaskID, board.TaskPatch{
+	return uc.tasks.UpdateTask(ctx, in.TaskID, board.TaskPatch{
 		Title:       in.Title,
 		Description: in.Description,
 		PriorityID:  in.PriorityID,

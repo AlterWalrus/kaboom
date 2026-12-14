@@ -8,11 +8,11 @@ import (
 
 // ListBoards returns the boards shown on the home screen.
 type ListBoards struct {
-	boards board.Repository
+	boards board.BoardRepository
 }
 
 // NewListBoards wires the use case to its repository.
-func NewListBoards(boards board.Repository) *ListBoards {
+func NewListBoards(boards board.BoardRepository) *ListBoards {
 	return &ListBoards{boards: boards}
 }
 

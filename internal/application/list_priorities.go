@@ -8,11 +8,11 @@ import (
 
 // ListPriorities returns the catalogue of priorities ordered by level.
 type ListPriorities struct {
-	repo board.Repository
+	repo board.PriorityRepository
 }
 
 // NewListPriorities wires the use case to its repository.
-func NewListPriorities(repo board.Repository) *ListPriorities {
+func NewListPriorities(repo board.PriorityRepository) *ListPriorities {
 	return &ListPriorities{repo: repo}
 }
 

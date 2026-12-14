@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"kanban-dashboard/internal/domain/board"
+	"kanban-dashboard/internal/domain/user"
 )
 
 // defaultPriorityID is Media, the catalogue entry every task starts with.
@@ -12,12 +13,20 @@ const defaultPriorityID = 2
 // CreateTask adds a task to a stage. The board is derived from the stage, so a
 // client can never create a task in another board's stage.
 type CreateTask struct {
-	boards board.Repository
+	stages     board.StageRepository
+	tasks      board.TaskRepository
+	priorities board.PriorityRepository
+	users      user.Repository
 }
 
-// NewCreateTask wires the use case to its repository.
-func NewCreateTask(boards board.Repository) *CreateTask {
-	return &CreateTask{boards: boards}
+// NewCreateTask wires the use case to the contracts it reads and writes.
+func NewCreateTask(
+	stages board.StageRepository,
+	tasks board.TaskRepository,
+	priorities board.PriorityRepository,
+	users user.Repository,
+) *CreateTask {
+	return &CreateTask{stages: stages, tasks: tasks, priorities: priorities, users: users}
 }
 
 // CreateTaskInput is what the HTTP layer passes in. Nil pointers mean the field
@@ -36,7 +45,7 @@ type CreateTaskInput struct {
 
 // Execute validates the references the task needs and stores it.
 func (uc *CreateTask) Execute(ctx context.Context, in CreateTaskInput) (board.Task, error) {
-	stage, err := uc.boards.FindStage(ctx, in.StageID)
+	stage, err := uc.stages.FindStage(ctx, in.StageID)
 	if err != nil {
 		return board.Task{}, err
 	}
@@ -46,21 +55,21 @@ func (uc *CreateTask) Execute(ctx context.Context, in CreateTaskInput) (board.Ta
 		priorityID = *in.PriorityID
 	}
 
-	priority, err := uc.boards.FindPriority(ctx, priorityID)
+	priority, err := uc.priorities.FindPriority(ctx, priorityID)
 	if err != nil {
 		return board.Task{}, err
 	}
 
-	var assignee *board.Assignee
+	var assignee *user.Assignee
 	if in.AssigneeID != nil {
-		found, err := uc.boards.FindAssignee(ctx, *in.AssigneeID)
+		found, err := uc.users.FindAssignee(ctx, *in.AssigneeID)
 		if err != nil {
 			return board.Task{}, err
 		}
 		assignee = &found
 	}
 
-	return uc.boards.CreateTask(ctx, board.Task{
+	return uc.tasks.CreateTask(ctx, board.Task{
 		BoardID:     stage.BoardID,
 		StageID:     stage.ID,
 		Title:       in.Title,

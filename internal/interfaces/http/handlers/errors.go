@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"kanban-dashboard/internal/domain/board"
+	"kanban-dashboard/internal/domain/user"
 )
 
 // Error codes are stable identifiers the frontend switches on, so they stay in
@@ -116,7 +117,7 @@ func respondDomainError(w http.ResponseWriter, err error, ids errorIDs) bool {
 	case errors.Is(err, board.ErrTaskNotFound):
 		RespondError(w, http.StatusNotFound, CodeTaskNotFound, idDetails("task_id", ids.TaskID))
 		return true
-	case errors.Is(err, board.ErrUserNotFound):
+	case errors.Is(err, user.ErrUserNotFound):
 		RespondError(w, http.StatusNotFound, CodeUserNotFound, idDetails("user_id", ids.UserID))
 		return true
 	case errors.Is(err, board.ErrPriorityNotFound):
@@ -125,31 +126,31 @@ func respondDomainError(w http.ResponseWriter, err error, ids errorIDs) bool {
 	case errors.Is(err, board.ErrLabelNotFound):
 		RespondError(w, http.StatusNotFound, CodeLabelNotFound, idDetails("label_id", ids.LabelID))
 		return true
-	case errors.Is(err, board.ErrInvalidCredentials):
+	case errors.Is(err, user.ErrInvalidCredentials):
 		RespondError(w, http.StatusUnauthorized, CodeInvalidCredentials, nil)
 		return true
 	}
 
-	var userNameTaken *board.UserNameTakenError
+	var userNameTaken *user.UserNameTakenError
 	if errors.As(err, &userNameTaken) {
 		RespondError(w, http.StatusConflict, CodeUserNameTaken, map[string]any{
 			"user_name": userNameTaken.UserName,
 		})
 		return true
 	}
-	if errors.Is(err, board.ErrUserNameTaken) {
+	if errors.Is(err, user.ErrUserNameTaken) {
 		RespondError(w, http.StatusConflict, CodeUserNameTaken, nil)
 		return true
 	}
 
-	var emailTaken *board.EmailTakenError
+	var emailTaken *user.EmailTakenError
 	if errors.As(err, &emailTaken) {
 		RespondError(w, http.StatusConflict, CodeEmailTaken, map[string]any{
 			"email": emailTaken.Email,
 		})
 		return true
 	}
-	if errors.Is(err, board.ErrEmailTaken) {
+	if errors.Is(err, user.ErrEmailTaken) {
 		RespondError(w, http.StatusConflict, CodeEmailTaken, nil)
 		return true
 	}

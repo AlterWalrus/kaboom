@@ -8,11 +8,11 @@ import (
 
 // GetMetrics builds the per-board dashboard.
 type GetMetrics struct {
-	boards board.Repository
+	boards board.MetricsRepository
 }
 
 // NewGetMetrics wires the use case to its repository.
-func NewGetMetrics(boards board.Repository) *GetMetrics {
+func NewGetMetrics(boards board.MetricsRepository) *GetMetrics {
 	return &GetMetrics{boards: boards}
 }
 

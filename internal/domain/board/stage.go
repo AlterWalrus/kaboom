@@ -18,6 +18,16 @@ func (l WipLimit) Reached(tasks int) bool {
 	return l > 0 && tasks >= int(l)
 }
 
+// AdmissionError reports whether one more task fits in the stage: nil when it
+// does, the conflict error the API answers with otherwise. Both task creation
+// and task movement ask this question, and both must answer it the same way.
+func (l WipLimit) AdmissionError(stageID int64, tasks int) error {
+	if !l.Reached(tasks) {
+		return nil
+	}
+	return &WipLimitReachedError{StageID: stageID, Limit: int(l), Current: tasks}
+}
+
 // Stage is a workflow step of a board. Position is dense (0..n-1) and unique
 // per board; it is what defines the workflow order.
 type Stage struct {

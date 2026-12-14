@@ -17,10 +17,22 @@ const (
 	deleteLabelSQL = "DELETE FROM label WHERE id = ?"
 )
 
+// LabelRepository is the MySQL implementation of board.LabelRepository.
+type LabelRepository struct {
+	db *sql.DB
+}
+
+var _ board.LabelRepository = (*LabelRepository)(nil)
+
+// NewLabelRepository builds the repository around the connection pool.
+func NewLabelRepository(db *sql.DB) *LabelRepository {
+	return &LabelRepository{db: db}
+}
+
 // CreateLabel stores a new label on its board. It locks the board so a
 // concurrent creation cannot slip past the unique (board_id, name) index, and
 // records the label_added action in the same transaction.
-func (r *BoardRepository) CreateLabel(ctx context.Context, label board.Label, userID int64) (board.Label, error) {
+func (r *LabelRepository) CreateLabel(ctx context.Context, label board.Label, userID int64) (board.Label, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return board.Label{}, fmt.Errorf("begin create label: %w", err)
@@ -62,7 +74,7 @@ func (r *BoardRepository) CreateLabel(ctx context.Context, label board.Label, us
 
 // UpdateLabel updates an existing label. A label whose board was soft deleted
 // is unreachable, so it reports ErrLabelNotFound like every other child.
-func (r *BoardRepository) UpdateLabel(ctx context.Context, labelID int64, name, color *string) (board.Label, error) {
+func (r *LabelRepository) UpdateLabel(ctx context.Context, labelID int64, name, color *string) (board.Label, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return board.Label{}, fmt.Errorf("begin update label: %w", err)
@@ -100,7 +112,7 @@ func (r *BoardRepository) UpdateLabel(ctx context.Context, labelID int64, name, 
 
 // DeleteLabel removes a label and records the label_removed action in the same
 // transaction. A label whose board was soft deleted reports ErrLabelNotFound.
-func (r *BoardRepository) DeleteLabel(ctx context.Context, labelID int64, userID int64) error {
+func (r *LabelRepository) DeleteLabel(ctx context.Context, labelID int64, userID int64) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin delete label: %w", err)

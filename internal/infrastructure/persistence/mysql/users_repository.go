@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/go-sql-driver/mysql"
-	"kanban-dashboard/internal/domain/board"
+	"kanban-dashboard/internal/domain/user"
 )
 
 const (
@@ -19,17 +19,29 @@ const (
 	insertUserSQL      = "INSERT INTO `user` (user_name, email, password_hash) VALUES (?, ?, ?)"
 )
 
-// ListUsers returns every registered user ordered by user_name.
-func (r *BoardRepository) ListUsers(ctx context.Context) ([]board.User, error) {
+// UserRepository is the MySQL implementation of user.Repository.
+type UserRepository struct {
+	db *sql.DB
+}
+
+var _ user.Repository = (*UserRepository)(nil)
+
+// NewUserRepository builds the repository around the connection pool.
+func NewUserRepository(db *sql.DB) *UserRepository {
+	return &UserRepository{db: db}
+}
+
+// List returns every registered user ordered by user_name.
+func (r *UserRepository) List(ctx context.Context) ([]user.User, error) {
 	rows, err := r.db.QueryContext(ctx, listUsersSQL)
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)
 	}
 	defer rows.Close()
 
-	var users []board.User
+	var users []user.User
 	for rows.Next() {
-		var u board.User
+		var u user.User
 		if err := rows.Scan(&u.ID, &u.UserName, &u.Email, &u.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan user: %w", err)
 		}
@@ -41,37 +53,37 @@ func (r *BoardRepository) ListUsers(ctx context.Context) ([]board.User, error) {
 	return users, nil
 }
 
-// FindUser returns one registered user by id.
-func (r *BoardRepository) FindUser(ctx context.Context, userID int64) (board.User, error) {
-	var u board.User
+// Find returns one registered user by id.
+func (r *UserRepository) Find(ctx context.Context, userID int64) (user.User, error) {
+	var u user.User
 	err := r.db.QueryRowContext(ctx, findUserSQL, userID).Scan(&u.ID, &u.UserName, &u.Email, &u.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return board.User{}, board.ErrUserNotFound
+		return user.User{}, user.ErrUserNotFound
 	}
 	if err != nil {
-		return board.User{}, fmt.Errorf("find user %d: %w", userID, err)
+		return user.User{}, fmt.Errorf("find user %d: %w", userID, err)
 	}
 	return u, nil
 }
 
 // FindAssignee returns the user a task can be assigned to.
-func (r *BoardRepository) FindAssignee(ctx context.Context, userID int64) (board.Assignee, error) {
-	var assignee board.Assignee
+func (r *UserRepository) FindAssignee(ctx context.Context, userID int64) (user.Assignee, error) {
+	var assignee user.Assignee
 
 	err := r.db.QueryRowContext(ctx, findAssigneeSQL, userID).Scan(&assignee.ID, &assignee.Name)
 	if errors.Is(err, sql.ErrNoRows) {
-		return board.Assignee{}, board.ErrUserNotFound
+		return user.Assignee{}, user.ErrUserNotFound
 	}
 	if err != nil {
-		return board.Assignee{}, fmt.Errorf("find user %d: %w", userID, err)
+		return user.Assignee{}, fmt.Errorf("find user %d: %w", userID, err)
 	}
 
 	return assignee, nil
 }
 
-// FindUserByEmail returns one registered user by email.
-func (r *BoardRepository) FindUserByEmail(ctx context.Context, email string) (board.User, error) {
-	var u board.User
+// FindByEmail returns one registered user by email.
+func (r *UserRepository) FindByEmail(ctx context.Context, email string) (user.User, error) {
+	var u user.User
 	err := r.db.QueryRowContext(ctx, findUserByEmailSQL, email).Scan(
 		&u.ID,
 		&u.UserName,
@@ -80,17 +92,17 @@ func (r *BoardRepository) FindUserByEmail(ctx context.Context, email string) (bo
 		&u.CreatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
-		return board.User{}, board.ErrUserNotFound
+		return user.User{}, user.ErrUserNotFound
 	}
 	if err != nil {
-		return board.User{}, fmt.Errorf("find user by email: %w", err)
+		return user.User{}, fmt.Errorf("find user by email: %w", err)
 	}
 	return u, nil
 }
 
-// CreateUser stores a new user and returns it with database defaults applied.
-func (r *BoardRepository) CreateUser(ctx context.Context, user board.User) (board.User, error) {
-	result, err := r.db.ExecContext(ctx, insertUserSQL, user.UserName, user.Email, user.PasswordHash)
+// Create stores a new user and returns it with database defaults applied.
+func (r *UserRepository) Create(ctx context.Context, u user.User) (user.User, error) {
+	result, err := r.db.ExecContext(ctx, insertUserSQL, u.UserName, u.Email, u.PasswordHash)
 	if err != nil {
 		var mysqlErr *mysql.MySQLError
 		if (errors.As(err, &mysqlErr) && mysqlErr.Number == 1062) ||
@@ -98,20 +110,20 @@ func (r *BoardRepository) CreateUser(ctx context.Context, user board.User) (boar
 			strings.Contains(err.Error(), "Duplicate entry") {
 			errMsg := err.Error()
 			if strings.Contains(errMsg, "uq_user_user_name") || strings.Contains(errMsg, "user_name") {
-				return board.User{}, &board.UserNameTakenError{UserName: user.UserName}
+				return user.User{}, &user.UserNameTakenError{UserName: u.UserName}
 			}
 			if strings.Contains(errMsg, "uq_user_email") || strings.Contains(errMsg, "email") {
-				return board.User{}, &board.EmailTakenError{Email: user.Email}
+				return user.User{}, &user.EmailTakenError{Email: u.Email}
 			}
-			return board.User{}, &board.UserNameTakenError{UserName: user.UserName}
+			return user.User{}, &user.UserNameTakenError{UserName: u.UserName}
 		}
-		return board.User{}, fmt.Errorf("insert user: %w", err)
+		return user.User{}, fmt.Errorf("insert user: %w", err)
 	}
 
 	id, err := result.LastInsertId()
 	if err != nil {
-		return board.User{}, fmt.Errorf("user id: %w", err)
+		return user.User{}, fmt.Errorf("user id: %w", err)
 	}
 
-	return r.FindUser(ctx, id)
+	return r.Find(ctx, id)
 }

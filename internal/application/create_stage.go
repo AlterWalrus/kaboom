@@ -8,11 +8,11 @@ import (
 
 // CreateStage appends a stage to a board.
 type CreateStage struct {
-	boards board.Repository
+	boards board.StageRepository
 }
 
 // NewCreateStage wires the use case to its repository.
-func NewCreateStage(boards board.Repository) *CreateStage {
+func NewCreateStage(boards board.StageRepository) *CreateStage {
 	return &CreateStage{boards: boards}
 }
 

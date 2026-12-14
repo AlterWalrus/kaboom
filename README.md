@@ -17,7 +17,7 @@ SOME BASIC DEV RULES
 
 ```text
 cmd/api/                 # entry point
-internal/domain/         # entities, value objects, aggregate, repository contracts (no tech deps)
+internal/domain/         # entities, value objects, aggregates, domain services, persistence contracts
 internal/application/    # use cases
 internal/infrastructure/ # MySQL repositories, configuration
 internal/interfaces/http/ # router, handlers, DTOs
@@ -27,6 +27,7 @@ scripts/schema.sql       # destructive development rebuild (mirror of the baseli
 scripts/seed.sql         # default data: root user, demo board, three tasks
 scripts/db-reset.sh      # applies schema.sql and seed.sql
 scripts/acceptance.sh    # black-box checks against docs/api.md
+scripts/concurrency.sh   # parallel move/reorder checks (WIP, positions, deadlocks)
 docs/api.md              # REST contract (what the frontend sends and receives)
 frontend/                # SPA (ES modules, Cassette Futurism UI)
 .env.example             # compose settings you can copy to .env
@@ -37,8 +38,8 @@ Dependencies point inward: `interfaces` → `application` → `domain` ← `infr
 ## Requirements
 
 - Docker Engine with the Compose plugin (`docker compose version`)
-- Go 1.22+ only if you want to run the API outside its container
-- `curl` and `jq` for `scripts/acceptance.sh`
+- Go 1.22+ to run the API outside its container or to run the unit tests
+- `curl` and `jq` for `scripts/acceptance.sh` and `scripts/concurrency.sh`
 
 ## Running
 
@@ -155,6 +156,23 @@ Both are destructive: all data is lost.
 
 ## Verifying the API
 
+### Domain unit tests
+
+The pure business rules are unit tested, without a database: `WipLimit`,
+`ClampPosition`, `ValidateStageOrder`, `BuildMetrics` and the `PlanMove` move
+policy (the WIP decision plus both resulting stage orders). Run them with:
+
+```sh
+go test ./...          # every package
+go test ./internal/domain/... -v
+```
+
+The domain has no technical dependencies, so these tests need nothing else. The
+test names read as the rules they protect, which is the TDD evidence for the
+domain layer.
+
+### Acceptance checks
+
 `docs/api.md` is the contract; `scripts/acceptance.sh` proves the running API
 matches it. It rebuilds the API image, resets the schema without the demo seed
 (so its own fixtures start clean) and runs black-box HTTP checks, printing one
@@ -170,3 +188,23 @@ SKIP_BUILD=1 ./scripts/acceptance.sh    # reuse the current API image
 
 It is destructive, like `db-reset.sh`, and only meant for the local stack. Exit
 code is non-zero when any check fails.
+
+### Concurrency checks
+
+`scripts/concurrency.sh` proves the locking behaviour under real parallel HTTP
+requests. It asserts that:
+
+- many moves racing into a stage with `wip_limit = 3` produce exactly three
+  `200`s and the rest `409`s, and the stage never exceeds its limit;
+- concurrent same-stage reorders leave dense, unique positions and lose no task;
+- crossing moves between two stages finish with no deadlock and keep the API
+  healthy.
+
+```sh
+./scripts/concurrency.sh
+MOVERS=24 WIP_LIMIT=5 ./scripts/concurrency.sh
+```
+
+It rebuilds the API image and resets the schema, just like the acceptance suite,
+so it only runs against the local stack. Exit code is non-zero if any check
+fails.

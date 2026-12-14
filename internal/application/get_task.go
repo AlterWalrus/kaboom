@@ -8,11 +8,11 @@ import (
 
 // GetTask returns one task, expanded.
 type GetTask struct {
-	boards board.Repository
+	boards board.TaskRepository
 }
 
 // NewGetTask wires the use case to its repository.
-func NewGetTask(boards board.Repository) *GetTask {
+func NewGetTask(boards board.TaskRepository) *GetTask {
 	return &GetTask{boards: boards}
 }
 

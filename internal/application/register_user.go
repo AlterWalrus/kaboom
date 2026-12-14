@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"kanban-dashboard/internal/domain/board"
+	"kanban-dashboard/internal/domain/user"
 )
 
 // RegisterUserInput holds the fields needed to register a new user.
@@ -17,12 +17,12 @@ type RegisterUserInput struct {
 // AuthResult holds the generated token and user details after registration or login.
 type AuthResult struct {
 	Token string
-	User  board.User
+	User  user.User
 }
 
 // TokenGenerator defines the contract for issuing authentication tokens.
 type TokenGenerator interface {
-	GenerateToken(user board.User) (string, error)
+	GenerateToken(user user.User) (string, error)
 }
 
 // PasswordHasher defines the contract for hashing and checking passwords.
@@ -34,13 +34,13 @@ type PasswordHasher interface {
 // RegisterUser handles registering a new user, storing their password hash,
 // and returning a valid authentication token.
 type RegisterUser struct {
-	repo           board.Repository
+	repo           user.Repository
 	tokenGenerator TokenGenerator
 	hasher         PasswordHasher
 }
 
 // NewRegisterUser creates a new RegisterUser use case.
-func NewRegisterUser(repo board.Repository, tokenGenerator TokenGenerator, hasher PasswordHasher) *RegisterUser {
+func NewRegisterUser(repo user.Repository, tokenGenerator TokenGenerator, hasher PasswordHasher) *RegisterUser {
 	return &RegisterUser{
 		repo:           repo,
 		tokenGenerator: tokenGenerator,
@@ -55,7 +55,7 @@ func (uc *RegisterUser) Execute(ctx context.Context, input RegisterUserInput) (A
 		return AuthResult{}, fmt.Errorf("hash password: %w", err)
 	}
 
-	createdUser, err := uc.repo.CreateUser(ctx, board.User{
+	createdUser, err := uc.repo.Create(ctx, user.User{
 		UserName:     input.UserName,
 		Email:        input.Email,
 		PasswordHash: hash,

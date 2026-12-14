@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"kanban-dashboard/internal/domain/board"
+	"kanban-dashboard/internal/domain/user"
 )
 
 // priorityResponse is the expanded priority carried by every task.
@@ -53,7 +54,7 @@ func newPriorityResponse(priority board.Priority) priorityResponse {
 	}
 }
 
-func newAssigneeResponse(assignee *board.Assignee) *assigneeResponse {
+func newAssigneeResponse(assignee *user.Assignee) *assigneeResponse {
 	if assignee == nil {
 		return nil
 	}

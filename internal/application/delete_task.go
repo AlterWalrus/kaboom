@@ -8,11 +8,11 @@ import (
 
 // DeleteTask soft deletes a task.
 type DeleteTask struct {
-	boards board.Repository
+	boards board.TaskRepository
 }
 
 // NewDeleteTask wires the use case to its repository.
-func NewDeleteTask(boards board.Repository) *DeleteTask {
+func NewDeleteTask(boards board.TaskRepository) *DeleteTask {
 	return &DeleteTask{boards: boards}
 }
 

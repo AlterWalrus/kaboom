@@ -8,11 +8,11 @@ import (
 
 // ReplaceTaskLabels swaps a task's whole label set for the given ids.
 type ReplaceTaskLabels struct {
-	boards board.Repository
+	boards board.TaskRepository
 }
 
 // NewReplaceTaskLabels wires the use case to its repository.
-func NewReplaceTaskLabels(boards board.Repository) *ReplaceTaskLabels {
+func NewReplaceTaskLabels(boards board.TaskRepository) *ReplaceTaskLabels {
 	return &ReplaceTaskLabels{boards: boards}
 }
 

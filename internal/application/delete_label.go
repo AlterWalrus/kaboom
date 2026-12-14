@@ -8,11 +8,11 @@ import (
 
 // DeleteLabel removes a label.
 type DeleteLabel struct {
-	repo board.Repository
+	repo board.LabelRepository
 }
 
 // NewDeleteLabel builds the use case.
-func NewDeleteLabel(repo board.Repository) *DeleteLabel {
+func NewDeleteLabel(repo board.LabelRepository) *DeleteLabel {
 	return &DeleteLabel{repo: repo}
 }
 

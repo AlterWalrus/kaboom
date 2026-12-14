@@ -8,11 +8,11 @@ import (
 
 // UpdateStage edits the name and the WIP limit of a stage.
 type UpdateStage struct {
-	boards board.Repository
+	boards board.StageRepository
 }
 
 // NewUpdateStage wires the use case to its repository.
-func NewUpdateStage(boards board.Repository) *UpdateStage {
+func NewUpdateStage(boards board.StageRepository) *UpdateStage {
 	return &UpdateStage{boards: boards}
 }
 

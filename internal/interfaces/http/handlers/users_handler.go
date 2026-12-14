@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"kanban-dashboard/internal/application"
-	"kanban-dashboard/internal/domain/board"
+	"kanban-dashboard/internal/domain/user"
 )
 
 // userResponse is the JSON representation of a user.
@@ -16,7 +16,7 @@ type userResponse struct {
 	CreatedAt string `json:"created_at"`
 }
 
-func newUserResponse(u board.User) userResponse {
+func newUserResponse(u user.User) userResponse {
 	return userResponse{
 		ID:        u.ID,
 		UserName:  u.UserName,

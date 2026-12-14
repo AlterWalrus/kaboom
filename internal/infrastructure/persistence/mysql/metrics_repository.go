@@ -30,9 +30,21 @@ WHERE t.board_id = ?
 GROUP BY m.task_id
 ORDER BY m.task_id`
 
+// MetricsRepository is the MySQL implementation of board.MetricsRepository.
+type MetricsRepository struct {
+	db *sql.DB
+}
+
+var _ board.MetricsRepository = (*MetricsRepository)(nil)
+
+// NewMetricsRepository builds the repository around the connection pool.
+func NewMetricsRepository(db *sql.DB) *MetricsRepository {
+	return &MetricsRepository{db: db}
+}
+
 // LoadMetrics reads the dashboard source in one snapshot, so stage counts,
 // tasks and spans agree with each other.
-func (r *BoardRepository) LoadMetrics(ctx context.Context, boardID int64) (board.MetricsSource, error) {
+func (r *MetricsRepository) LoadMetrics(ctx context.Context, boardID int64) (board.MetricsSource, error) {
 	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return board.MetricsSource{}, fmt.Errorf("begin read metrics of board %d: %w", boardID, err)

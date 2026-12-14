@@ -8,11 +8,11 @@ import (
 
 // GetBoard loads one board with its stages, tasks and labels.
 type GetBoard struct {
-	boards board.Repository
+	boards board.BoardRepository
 }
 
 // NewGetBoard wires the use case to its repository.
-func NewGetBoard(boards board.Repository) *GetBoard {
+func NewGetBoard(boards board.BoardRepository) *GetBoard {
 	return &GetBoard{boards: boards}
 }
 

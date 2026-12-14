@@ -4,9 +4,8 @@
 The frontend might operate under different rules and should be contained within its own folder and stack. These rules here will apply to the Go backend development.
 - Everything must be in English. Anything the end-user will see **should** be in Spanish, but, internally, there must NOT be any mix of languages. English only. Including comments.
 - No git commits by default unless asked to. Default workflow will involve a petition (or prompt) to ask for changes, and these, besides from complying with this document, must also be reviewed, edited (as needed), tested and then commited by the developer.
-- No tests. Every change before any commit must be reviewed and tested by the developer first. It is each dev responsability to verify the code they ask their agents to generate.
-- Agents should only implement and offer advice. It is up to the developer to accept or not anything.
-- Verification is black-box: `scripts/acceptance.sh` runs HTTP checks derived from `docs/api.md`. Run it before every commit; reading it needs no Go knowledge.
+- Tests: the domain layer carries Go unit tests (`go test ./...`), because the course requires TDD evidence for pure business logic. There are no Go integration tests: the HTTP contract is verified black-box by `scripts/acceptance.sh`, and the locking behaviour by `scripts/concurrency.sh`. Every change must still be reviewed and tested by the developer before committing; agents only implement and offer advice, and the developer accepts or rejects anything.
+- Verification before every commit: `go test ./...` and `go vet ./...`; then `scripts/acceptance.sh`, plus `scripts/concurrency.sh` whenever the move or locking path changed. Both scripts are derived from `docs/api.md`, need no Go knowledge to read, and rebuild/reset the local stack (destructive).
 - KISS: the simplest thing that works wins. No speculative generality, no clever tricks, no extra layers or abstractions a feature does not actually need. When two designs both satisfy the contract, pick the one with less code and fewer moving parts.
 
 ## 1. System Overview
@@ -42,6 +41,7 @@ A web-based Kanban project management application designed to manage project lif
 
 ### Business rules worth remembering
 - `wip_limit = 0` means **unlimited**. There is no way to express "zero tasks allowed".
+- The WIP rule is decided in the domain (`WipLimit.AdmissionError` for entry, `PlanMove` for movement). The repository only locks, reads the snapshot and persists the decision.
 - Boards and tasks use **soft delete** (`deleted_at`); deleting them keeps their history. Every read must filter `deleted_at IS NULL`.
 - A stage can only be deleted when no task or movement references it, otherwise history would be lost.
 - A task's `board_id` and `stage_id` must always agree; the database enforces it with a composite foreign key.
@@ -71,8 +71,8 @@ Dependencies must strictly point **inward**:
    - **Entities:** Objects with distinct identities (`Board`, `Stage`, `Task`).
    - **Value Objects:** Immutable values without identity (`WipLimit`, `Priority`).
    - **Aggregates:** Cluster of entities treated as a single unit (`Board` as the aggregate root managing `Stage` and `Task`).
-   - **Repository Interfaces:** Persistence contracts (e.g., `BoardRepository`) defined without implementation details.
-   - **Domain Services:** Business logic spanning multiple entities. v1 has none: the WIP rule lives on the `WipLimit` value object and is enforced inside the repository transaction, where the stage lock is held.
+   - **Repository Interfaces:** Persistence contracts split per responsibility (`BoardRepository`, `StageRepository`, `TaskRepository`, `LabelRepository`, `PriorityRepository`, `HistoryRepository`, `MetricsRepository`) plus `user.Repository`. A use case receives only the contracts it actually calls, never one 30-method interface.
+   - **Domain Services:** Business logic spanning multiple entities. `board.PlanMove` is the move policy: given the locked snapshot of both stages it decides whether the WIP rule allows the move, where the task lands and the resulting order of each stage. `WipLimit.AdmissionError` is the shared entry check for creation and movement. The repository keeps only the transactional shell (locks, reads, persists), so the rule is unit tested without a database.
 2. **Application Layer (`internal/application`):**
    - **Use Cases:** Orchestrates domain objects to fulfill application flows (e.g., `CreateBoard`, `MoveTask`, `GetMetrics`). Contains no core business rules.
 3. **Infrastructure Layer (`internal/infrastructure`):**
@@ -88,11 +88,16 @@ kanban-dashboard/
 │       └── main.go                 # Application entry point
 ├── internal/
 │   ├── domain/                     # CORE (zero technical dependencies)
-│   │   └── board/
-│   │       ├── board.go            # Board entity/aggregate root
-│   │       ├── stage.go            # Stage entity (+ WipLimit value object)
-│   │       ├── task.go             # Task entity (+ Priority value object)
-│   │       └── repository.go       # BoardRepository interface
+│   │   ├── board/
+│   │   │   ├── board.go            # Board entity/aggregate root
+│   │   │   ├── stage.go            # Stage entity (+ WipLimit value object)
+│   │   │   ├── task.go             # Task entity (+ Priority value object)
+│   │   │   ├── move.go             # PlanMove domain service (WIP + ordering)
+│   │   │   ├── metrics.go          # BuildMetrics and its read models
+│   │   │   └── repository.go       # persistence contracts, split per part
+│   │   └── user/                   # user aggregate, errors and repository
+│   │       ├── user.go
+│   │       └── errors.go
 │   ├── application/                # USE CASES
 │   │   ├── create_board.go
 │   │   ├── move_task.go
@@ -113,7 +118,8 @@ kanban-dashboard/
 │   ├── schema.sql                  # Development schema (destructive rebuild)
 │   ├── seed.sql                    # Default data (root user, demo board)
 │   ├── db-reset.sh                 # Applies schema.sql + seed.sql
-│   └── acceptance.sh               # Black-box HTTP checks
+│   ├── acceptance.sh               # Black-box HTTP checks
+│   └── concurrency.sh              # Parallel moves, reorders and deadlock check
 ├── frontend/                       # Frontend client application
 ├── Dockerfile                      # Multi-stage Go backend build
 ├── docker-compose.yml              # Orchestrates api, db, (frontend)

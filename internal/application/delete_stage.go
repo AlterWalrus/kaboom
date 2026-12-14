@@ -8,11 +8,11 @@ import (
 
 // DeleteStage removes a stage that no task or movement references.
 type DeleteStage struct {
-	boards board.Repository
+	boards board.StageRepository
 }
 
 // NewDeleteStage wires the use case to its repository.
-func NewDeleteStage(boards board.Repository) *DeleteStage {
+func NewDeleteStage(boards board.StageRepository) *DeleteStage {
 	return &DeleteStage{boards: boards}
 }
 

@@ -8,11 +8,11 @@ import (
 
 // UpdateLabel updates a label's name or color.
 type UpdateLabel struct {
-	repo board.Repository
+	repo board.LabelRepository
 }
 
 // NewUpdateLabel builds the use case.
-func NewUpdateLabel(repo board.Repository) *UpdateLabel {
+func NewUpdateLabel(repo board.LabelRepository) *UpdateLabel {
 	return &UpdateLabel{repo: repo}
 }
 
